@@ -320,8 +320,8 @@ $('#lUp').addEventListener('click',async()=>{if(!sb)return;const email=$('#lEmai
 /* ---------- backup ---------- */
 function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 function exportJSON(){const o={app:'blanklabel',version:1,exported:new Date().toISOString()};for(const k in STORE)o[k]=[...STORE[k].values()];dl('blanklabel-backup-'+today()+'.json',JSON.stringify(o,null,1),'application/json')}
-function exportCSV(){const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"';const h=['Stato','Categoria','Brand','Modello','Taglia','Colore','Condizione','SKU','Pagato','Data acquisto','Acquistato da','Prezzo previsto','Piattaforma','Venduto a','Data vendita','Commissioni','Spedizione','Profitto'];
-  const rows=[...ITEMS.values()].map(i=>[i.status==='sold'?'Venduto':'In magazzino',i.cat,i.brand,i.model,i.size,i.color,i.cond,i.sku,i.cost,i.buyDate,i.buyFrom,i.target,i.sale?.platform,i.sale?.price,i.sale?.date,i.sale?.fees,i.sale?.ship,i.sale?profit(i).toFixed(2):''].map(x=>q(typeof x==='number'?String(x).replace('.',','):x)).join(';'));
+function exportCSV(){const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"';const h=['Stato','Categoria','Brand','Modello','Taglia','Colore','Condizione','SKU','Pagato','Data acquisto','Prezzo in vendita','Sul sito','Descrizione','Piattaforma','Venduto a','Data vendita','Commissioni','Spedizione','Profitto'];
+  const rows=[...ITEMS.values()].map(i=>[i.status==='sold'?'Venduto':'In magazzino',i.cat,i.brand,i.model,i.size,i.color,i.cond,i.sku,i.cost,i.buyDate,i.target,i.web?'Sì':'No',i.notes,i.sale?.platform,i.sale?.price,i.sale?.date,i.sale?.fees,i.sale?.ship,i.sale?profit(i).toFixed(2):''].map(x=>q(typeof x==='number'?String(x).replace('.',','):x)).join(';'));
   dl('blanklabel-articoli-'+today()+'.csv','\ufeff'+[h.map(q).join(';'),...rows].join('\r\n'),'text/csv')}
 async function importJSON(file){
   let o;try{o=JSON.parse(await file.text())}catch(e){return err('File non valido.')}
@@ -434,7 +434,7 @@ function renderDash(){
   if(best)ins.push(['Miglior affare: '+name(best),'Pagato '+eur(best.cost)+', profitto '+eur(profit(best))+' su '+(best.sale.platform||'—')+'.']);
   const loss=S.filter(i=>profit(i)<0);
   if(loss.length)ins.push([loss.length+(loss.length===1?' vendita in perdita':' vendite in perdita'),'Totale '+eur(loss.reduce((a,i)=>a+profit(i),0))+'. Controlla commissioni e spedizioni.']);
-  if(stTarget)ins.push(['Potenziale del magazzino','Ai prezzi previsti incasseresti circa '+eur(stTarget)+', commissioni escluse.']);
+  if(stTarget)ins.push(['Potenziale del magazzino','Ai prezzi in vendita incasseresti circa '+eur(stTarget)+', commissioni escluse.']);
   $('#ins').innerHTML=ins.length?ins.map(([t,d])=>`<li><b>${esc(t)}</b>${esc(d)}</li>`).join(''):'<li>Aggiungi articoli e vendite: qui compariranno gli avvisi.</li>';
   drawChart();renderBil();
 }
@@ -486,7 +486,7 @@ function renderMag(){
   const all=stock();$('#magSum').textContent=all.length+' pezzi · pagati '+eur(all.reduce((a,i)=>a+num(i.cost),0));
   if(!ITEMS.size){$('#magBody').innerHTML=emptyBox('Il magazzino è vuoto','Aggiungi il primo pezzo con foto, modello, taglia e prezzo pagato. Oppure prova con alcuni dati di esempio.','<button type="button" class="btn" data-a="add">+ Aggiungi articolo</button><button type="button" class="btn g" data-a="demo">Carica esempio</button>');return}
   if(!xs.length){$('#magBody').innerHTML='<p class="note">Nessun pezzo in stock corrisponde ai filtri.</p>'+demoNote();return}
-  $('#magBody').innerHTML='<div class="grid">'+xs.map(i=>{const d=days(i.buyDate,today()),n=(i.photos||[]).length;return`<button type="button" class="it" data-a="view" data-id="${esc(i.id)}"><div class="ph">${n?img(i.photos[0],name(i)):noPh}<span class="age ${ageCls(d)}">${d} gg</span>${n>1?`<span class="cnt">${n} foto</span>`:''}</div><div class="bd"><span class="br">${esc(i.brand||i.cat||'')}</span><span class="md">${esc(i.model||name(i))}</span><span class="pr"><span>Tg ${esc(i.size||'—')}</span><b>${eur(i.cost)}</b></span>${i.target?`<span class="br" style="font-weight:500">in vendita a ${eur(i.target)}</span>`:''}</div></button>`}).join('')+'</div>'+demoNote();
+  $('#magBody').innerHTML='<div class="grid">'+xs.map(i=>{const d=days(i.buyDate,today()),n=(i.photos||[]).length;return`<button type="button" class="it" data-a="view" data-id="${esc(i.id)}"><div class="ph">${n?img(i.photos[0],name(i)):noPh}<span class="age ${ageCls(d)}">${d} gg</span>${n>1?`<span class="cnt">${n} foto</span>`:''}</div><div class="bd"><span class="br">${esc(i.brand||i.cat||'')}</span><span class="md">${esc(i.model||name(i))}</span><span class="pr"><span>Tg ${esc(i.size||'—')}</span><b>${eur(i.cost)}</b></span>${i.target?`<span class="br" style="font-weight:500">in vendita a ${eur(i.target)}</span>`:''}${i.web?'<span class="br" style="font-weight:600;color:var(--ink,inherit)">● Sul sito</span>':''}</div></button>`}).join('')+'</div>'+demoNote();
 }
 function demoNote(){return[...ITEMS.values(),...EXP.values(),...FIX.values()].some(i=>i.demo)?'<p class="note" style="margin-top:12px">Ci sono dati di esempio. <button type="button" class="btn g s" data-a="undemo">Rimuovi gli esempi</button></p>':''}
 
@@ -530,7 +530,7 @@ const foot=delA=>`<div class="dact">${delA?`<button type="button" class="btn g" 
 
 function viewItem(id){
   const i=ITEMS.get(id);if(!i)return;const ph=i.photos||[],s=i.sale,d=s?days(i.buyDate,s.date):days(i.buyDate,today());
-  const kv=[['Categoria',i.cat],['Taglia',i.size],['Colore',i.color],['Condizione',i.cond],['Codice / SKU',i.sku],['Acquistato da',i.buyFrom],['Data acquisto',dIt(i.buyDate)],['Prezzo pagato',eur(i.cost,1)],['Prezzo previsto',i.target?eur(i.target,1):''],[s?'Venduto in':'In magazzino da',d+' giorni']];
+  const kv=[['Categoria',i.cat],['Taglia',i.size],['Colore',i.color],['Condizione',i.cond],['Codice / SKU',i.sku],['Data acquisto',dIt(i.buyDate)],['Prezzo pagato',eur(i.cost,1)],['Prezzo in vendita',i.target?eur(i.target,1):''],['Sul sito',i.web?'Pubblicato':'Non pubblicato'],[s?'Venduto in':'In magazzino da',d+' giorni']];
   if(s)kv.push(['Piattaforma',s.platform],['Data vendita',dIt(s.date)],['Venduto a',eur(s.price,1)],['Commissioni e sped.',eur(num(s.fees)+num(s.ship),1)],['Profitto',eur(profit(i),1)]);
   open(`<div class="gal">${ph.length?ph.map(p=>`<div>${img(p,name(i))}</div>`).join(''):`<div style="aspect-ratio:2/1">${noPh}</div>`}</div>
   <h3 style="margin-bottom:4px">${esc(name(i))}</h3>${i.notes?`<p class="note">${esc(i.notes)}</p>`:''}
@@ -551,11 +551,11 @@ function itemForm(id){
   ${F('f_size','Taglia',i.size)}${F('f_color','Colore',i.color)}
   <label>Condizione<select id="f_cond">${opts(CONDS,i.cond)}</select></label>${F('f_sku','Codice / SKU',i.sku)}
   ${F('f_cost','Prezzo pagato (€)',i.cost,'number')}${F('f_buy','Data acquisto',i.buyDate,'date')}
-  ${F('f_from','Acquistato da',i.buyFrom)}${F('f_target','Prezzo previsto (€)',i.target,'number')}
-  <label class="full">Note<textarea id="f_notes" rows="2">${esc(i.notes||'')}</textarea></label></div>`+foot(id?'delItem':''),()=>{
+  ${F('f_target','Prezzo in vendita (€)',i.target,'number')}<label>Pubblica sul sito<select id="f_web">${opts(['No','Sì'],i.web?'Sì':'No')}</select></label>
+  <label class="full">Descrizione prodotto (sul sito)<textarea id="f_notes" rows="3" placeholder="Dettagli, difetti, misure…">${esc(i.notes||'')}</textarea></label></div>`+foot(id?'delItem':''),()=>{
     if(!v('f_brand')&&!v('f_model'))return err('Inserisci almeno brand o modello.');
     if(v('f_cost')==='')return err('Inserisci il prezzo pagato.');
-    put('items',{...i,id:i.id||uid(),photos:PH,cat:v('f_cat'),brand:v('f_brand'),model:v('f_model'),size:v('f_size'),color:v('f_color'),cond:v('f_cond'),sku:v('f_sku'),cost:num(v('f_cost')),buyDate:v('f_buy')||today(),buyFrom:v('f_from'),target:v('f_target')?num(v('f_target')):null,notes:v('f_notes'),status:i.status||'stock'});
+    put('items',{...i,id:i.id||uid(),photos:PH,cat:v('f_cat'),brand:v('f_brand'),model:v('f_model'),size:v('f_size'),color:v('f_color'),cond:v('f_cond'),sku:v('f_sku'),cost:num(v('f_cost')),buyDate:v('f_buy')||today(),buyFrom:i.buyFrom||'',web:v('f_web')==='Sì',target:v('f_target')?num(v('f_target')):null,notes:v('f_notes'),status:i.status||'stock'});
   });
   dlg.dataset.id=id||'';drawPh();
 }
