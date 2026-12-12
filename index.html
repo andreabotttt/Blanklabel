@@ -23,6 +23,7 @@
    LAYOUT: telefono prima: barra in basso con +, schede a griglia; su PC schede in alto. */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0d0d0d);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e4e4e4,#2a2a2a);--soft:light-dark(#f4f4f2,#181818);--red:#e2351f;--grn:light-dark(#127a46,#3ccf85);--amb:light-dark(#a86a00,#f0b43c);--sb:env(safe-area-inset-bottom,0px)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+[hidden]{display:none!important}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 h1,h2,h3{margin:0;line-height:1.1;text-wrap:balance}
@@ -100,6 +101,9 @@ header{border-bottom:2px solid var(--ink);position:sticky;top:0;background:var(-
 @media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}.two>.card+.card{margin-top:0}}
 .three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
 .fig{position:relative;min-height:280px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.pie{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center}.pie .fig{min-height:240px}
+.pleg{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px}.pleg li{display:grid;grid-template-columns:12px minmax(0,1fr) auto auto;gap:8px;align-items:center}.pleg i{width:12px;height:12px;border-radius:3px}.pleg b{font-weight:600;white-space:nowrap}.pleg small{color:var(--mut);min-width:3.2em;text-align:right}.pleg li.z{opacity:.4}
+@media(max-width:560px){.pie{grid-template-columns:1fr}.pie .fig{min-height:220px}}
 .leg{display:flex;gap:16px;font-size:14px;color:var(--mut);margin-bottom:4px}.leg i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;border-radius:2px}
 .ins{list-style:none;margin:0;padding:0}
 .ins li{padding:11px 0 11px 14px;border-bottom:1px solid var(--line);font-size:15px;position:relative}
@@ -121,13 +125,12 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-sp
 <main class="wrap">
 <section class="view" id="v-panoramica">
   <div class="sec"><h2 id="headline">Panoramica</h2></div>
-  <div class="chips" id="per" role="group" aria-label="Periodo"><button data-p="month">Questo mese</button><button data-p="30">30 giorni</button><button data-p="90">90 giorni</button><button data-p="year">Quest'anno</button><button data-p="all" class="on">Tutto</button></div>
-  <div class="filters"><select id="fPlat" aria-label="Piattaforma"><option value="">Tutte le piattaforme</option></select><select id="fCat" aria-label="Categoria"><option value="">Tutte le categorie</option></select></div>
+  <div class="chips" id="per" role="group" aria-label="Periodo"><button data-p="month">Questo mese</button><button data-p="30">30 giorni</button><button data-p="90">90 giorni</button><button data-p="year" class="on">Anno intero</button><button data-p="all">Tutto</button></div>
+  <div class="filters"><select id="fYear" aria-label="Anno"></select><select id="fPlat" aria-label="Piattaforma"><option value="">Tutte le piattaforme</option></select><select id="fCat" aria-label="Categoria"><option value="">Tutte le categorie</option></select></div>
   <div class="groups" id="groups"></div>
   <div class="two">
-    <div class="card"><h2>Andamento mensile</h2><p class="sub">Ultimi 12 mesi</p>
-      <div class="leg"><span><i style="background:var(--ink)"></i>Incasso netto</span><span><i style="background:var(--red)"></i>Profitto</span></div>
-      <div class="fig"><svg id="svg" role="img" aria-label="Grafico mensile di incassi e profitto"></svg></div></div>
+    <div class="card"><h2>Incasso per mese</h2><p class="sub" id="pieSub">Incasso netto</p>
+      <div class="pie"><div class="fig"><svg id="svg" role="img" aria-label="Grafico a torta dell'incasso netto per mese"></svg></div><ul class="pleg" id="pieLeg"></ul></div></div>
     <div class="card"><h2>Da tenere d'occhio</h2><p class="sub">Calcolato dai tuoi dati</p><ul class="ins" id="ins"></ul></div>
   </div>
   <div class="three">
@@ -320,8 +323,8 @@ $('#lUp').addEventListener('click',async()=>{if(!sb)return;const email=$('#lEmai
 /* ---------- backup ---------- */
 function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 function exportJSON(){const o={app:'blanklabel',version:1,exported:new Date().toISOString()};for(const k in STORE)o[k]=[...STORE[k].values()];dl('blanklabel-backup-'+today()+'.json',JSON.stringify(o,null,1),'application/json')}
-function exportCSV(){const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"';const h=['Stato','Categoria','Brand','Modello','Taglia','Colore','Condizione','SKU','Pagato','Data acquisto','Prezzo in vendita','Sul sito','Descrizione','Piattaforma','Venduto a','Data vendita','Commissioni','Spedizione','Profitto'];
-  const rows=[...ITEMS.values()].map(i=>[i.status==='sold'?'Venduto':'In magazzino',i.cat,i.brand,i.model,i.size,i.color,i.cond,i.sku,i.cost,i.buyDate,i.target,i.web?'Sì':'No',i.notes,i.sale?.platform,i.sale?.price,i.sale?.date,i.sale?.fees,i.sale?.ship,i.sale?profit(i).toFixed(2):''].map(x=>q(typeof x==='number'?String(x).replace('.',','):x)).join(';'));
+function exportCSV(){const q=x=>'"'+String(x??'').replace(/"/g,'""')+'"';const h=['Stato','Categoria','Brand','Modello','Taglia','Colore','Condizione','SKU','Pagato','Data acquisto','Prezzo in vendita','Sul sito','Scatola compresa','Descrizione','Piattaforma','Venduto a','Data vendita','Commissioni','Spedizione','Profitto'];
+  const rows=[...ITEMS.values()].map(i=>[i.status==='sold'?'Venduto':'In magazzino',i.cat,i.brand,i.model,i.size,i.color,i.cond,i.sku,i.cost,i.buyDate,i.target,i.web?'Sì':'No',i.box==='Sì'&&i.boxCond?'Sì · '+i.boxCond:i.box,i.notes,i.sale?.platform,i.sale?.price,i.sale?.date,i.sale?.fees,i.sale?.ship,i.sale?profit(i).toFixed(2):''].map(x=>q(typeof x==='number'?String(x).replace('.',','):x)).join(';'));
   dl('blanklabel-articoli-'+today()+'.csv','\ufeff'+[h.map(q).join(';'),...rows].join('\r\n'),'text/csv')}
 async function importJSON(file){
   let o;try{o=JSON.parse(await file.text())}catch(e){return err('File non valido.')}
@@ -360,7 +363,7 @@ function fixedIn(from,to){
 function perRange(per){
   const n=new Date(),endM=new Date(n.getFullYear(),n.getMonth(),dim(n.getFullYear(),n.getMonth()));
   if(per==='month')return[new Date(n.getFullYear(),n.getMonth(),1),endM];
-  if(per==='year')return[new Date(n.getFullYear(),0,1),endM];
+  if(per==='year')return[new Date(YEAR,0,1),YEAR===n.getFullYear()?endM:new Date(YEAR,11,31)];
   if(per==='all'){const ds=[...ITEMS.values()].map(i=>i.buyDate).concat([...EXP.values()].map(e=>e.date),[...FIX.values()].map(f=>f.start)).filter(Boolean).map(pd);return[ds.length?new Date(Math.min(...ds)):n,endM]}
   const a=new Date(n.getFullYear(),n.getMonth(),n.getDate()-(+per));return[a,new Date(n.getFullYear(),n.getMonth(),n.getDate())];
 }
@@ -386,11 +389,11 @@ const profit=i=>net(i)-num(i.cost);
 const stock=()=>[...ITEMS.values()].filter(i=>i.status!=='sold');
 const sold=()=>[...ITEMS.values()].filter(i=>i.status==='sold'&&i.sale);
 const name=i=>[i.brand,i.model].filter(Boolean).join(' ')||'Senza nome';
-let PER='all';
+let PER='year',YEAR=new Date().getFullYear();
 function inPer(date,per){
   if(per==='all')return true;const d=pd(date),n=new Date();
   if(per==='month')return d.getFullYear()===n.getFullYear()&&d.getMonth()===n.getMonth();
-  if(per==='year')return d.getFullYear()===n.getFullYear();
+  if(per==='year')return d.getFullYear()===YEAR;
   return days(date,today())<=+per;
 }
 const sgn=v=>v<0?'neg':'pos';
@@ -439,22 +442,28 @@ function renderDash(){
   drawChart();renderBil();
 }
 const svg=$('#svg');
-function months(){const n=new Date(),r=[];for(let k=11;k>=0;k--){const d=new Date(n.getFullYear(),n.getMonth()-k,1);r.push({y:d.getFullYear(),m:d.getMonth()})}return r}
+function months(){const r=[];for(let m=0;m<12;m++)r.push({y:YEAR,m});return r}
 function niceStep(r){const raw=r/4,p=10**Math.floor(Math.log10(raw)),f=raw/p;return(f<1.5?1:f<3?2:f<7?5:10)*p}
+const PCOL=['var(--ink)','#c8102e','#e07a1f','#d4a72c','#5b8c5a','#2a9d8f','#3a6ea5','#6a4c93','#b5838d','#8d6e63','#9a9a9a','#c9c9c9'];
 function drawChart(){
   const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
   const pl=$('#fPlat').value,cat=$('#fCat').value;
-  const M=months().map(o=>{const xs=sold().filter(i=>{const d=pd(i.sale.date);return d.getFullYear()===o.y&&d.getMonth()===o.m&&(!pl||i.sale.platform===pl)&&(!cat||i.cat===cat)});return{...o,net:xs.reduce((a,i)=>a+net(i),0),pr:xs.reduce((a,i)=>a+profit(i),0)}});
-  const mx=Math.max(10,...M.map(x=>x.net),...M.map(x=>x.pr)),mn=Math.min(0,...M.map(x=>x.pr));
-  const sm=W<520,L=sm?34:56,R=4,T=10,Bm=24,ih=H-T-Bm,iw=W-L-R,y=v=>T+(mx-v)/(mx-mn)*ih,bw=iw/12;
-  let g='';const step=niceStep(mx-mn);
-  for(let v=Math.ceil(mn/step)*step;v<=mx;v+=step){g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>`;g+=`<text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="${sm?11:12}" fill="var(--mut)">${sm?(v>=1000?Math.round(v/100)/10+'k':v):esc(eur(v))}</text>`}
-  M.forEach((o,i)=>{const x=L+i*bw,w=Math.max(3,bw*.36);
-    g+=`<rect x="${x+bw*.12}" y="${y(Math.max(0,o.net))}" width="${w}" height="${Math.abs(y(0)-y(o.net))}" rx="2" fill="var(--ink)"><title>${MES[o.m]} ${o.y}: netto ${esc(eur(o.net,1))}</title></rect>`;
-    g+=`<rect x="${x+bw*.12+w+2}" y="${y(Math.max(0,o.pr))}" width="${w}" height="${Math.abs(y(0)-y(o.pr))}" rx="2" fill="var(--red)"><title>${MES[o.m]} ${o.y}: profitto ${esc(eur(o.pr,1))}</title></rect>`;
-    if(!sm||i%2===1)g+=`<text x="${x+bw/2}" y="${H-6}" text-anchor="middle" font-size="${sm?11:12}" fill="var(--mut)">${MES[o.m]}</text>`});
-  g+=`<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--mut)"/>`;
+  const M=months().map(o=>{const xs=sold().filter(i=>{const d=pd(i.sale.date);return d.getFullYear()===o.y&&d.getMonth()===o.m&&(!pl||i.sale.platform===pl)&&(!cat||i.cat===cat)});return{...o,n:xs.length,net:Math.max(0,xs.reduce((a,i)=>a+net(i),0)),pr:xs.reduce((a,i)=>a+profit(i),0)}});
+  const tot=M.reduce((a,o)=>a+o.net,0),prT=M.reduce((a,o)=>a+o.pr,0);
+  $('#pieSub').textContent='Incasso netto '+YEAR+(pl?' · '+pl:'')+(cat?' · '+cat:'');
+  const cx=W/2,cy=H/2,R=Math.min(W,H)/2-6,r=R*.62;
+  let g='';
+  if(!tot){g=`<circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" fill="none" stroke="var(--line)" stroke-width="${R-r}"/>`}
+  else{let a0=-Math.PI/2;
+    M.forEach((o,k)=>{if(!o.net)return;const a1=a0+o.net/tot*Math.PI*2,big=a1-a0>Math.PI?1:0,full=o.net===tot;
+      const P=(rad,a)=>`${cx+rad*Math.cos(a)},${cy+rad*Math.sin(a)}`;
+      const d=full?`M${cx-R},${cy}A${R},${R} 0 1 1 ${cx+R},${cy}A${R},${R} 0 1 1 ${cx-R},${cy}M${cx-r},${cy}A${r},${r} 0 1 0 ${cx+r},${cy}A${r},${r} 0 1 0 ${cx-r},${cy}Z`
+        :`M${P(R,a0)}A${R},${R} 0 ${big} 1 ${P(R,a1)}L${P(r,a1)}A${r},${r} 0 ${big} 0 ${P(r,a0)}Z`;
+      g+=`<path d="${d}" fill="${PCOL[k]}" fill-rule="evenodd" stroke="var(--bg)" stroke-width="2"><title>${MES[o.m]} ${o.y}: ${esc(eur(o.net,1))} (${Math.round(o.net/tot*100)}%)</title></path>`;a0=a1})}
+  g+=`<text x="${cx}" y="${cy-2}" text-anchor="middle" font-size="${Math.max(15,Math.min(24,r*.32))}" font-weight="700" fill="var(--ink)">${esc(eur(tot))}</text>`;
+  g+=`<text x="${cx}" y="${cy+18}" text-anchor="middle" font-size="12" fill="var(--mut)">${tot?'profitto '+esc(eur(prT)):'nessuna vendita'}</text>`;
   svg.innerHTML=g;
+  $('#pieLeg').innerHTML=M.map((o,k)=>`<li class="${o.net?'':'z'}"><i style="background:${PCOL[k]}"></i><span>${MES[o.m]}</span><b>${esc(eur(o.net))}</b><small>${tot?Math.round(o.net/tot*100):0}%</small></li>`).join('');
 }
 const ro=new ResizeObserver(drawChart);ro.observe(svg);
 function renderBil(){
@@ -468,7 +477,7 @@ function renderBil(){
   renderTax();
 }
 function renderTax(){
-  const t=TAX(),y=new Date().getFullYear(),n=new Date();
+  const t=TAX(),y=YEAR,n=new Date();
   const gr=sold().filter(i=>pd(i.sale.date).getFullYear()===y).reduce((a,i)=>a+num(i.sale.price),0);
   const imp=gr*num(t.coef)/100,tax=imp*num(t.rate)/100,mLeft=12-n.getMonth();
   $('#taxCard').innerHTML=`<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:start"><div><h2>Tasse ${y} · regime forfettario</h2><p class="sub">Sul venduto lordo dell'anno: imponibile al ${esc(t.coef)}%, imposta al ${esc(t.rate)}% dell'imponibile</p></div><button type="button" class="btn g s" data-a="taxset">Cambia percentuali</button></div>
@@ -530,7 +539,7 @@ const foot=delA=>`<div class="dact">${delA?`<button type="button" class="btn g" 
 
 function viewItem(id){
   const i=ITEMS.get(id);if(!i)return;const ph=i.photos||[],s=i.sale,d=s?days(i.buyDate,s.date):days(i.buyDate,today());
-  const kv=[['Categoria',i.cat],['Taglia',i.size],['Colore',i.color],['Condizione',i.cond],['Codice / SKU',i.sku],['Data acquisto',dIt(i.buyDate)],['Prezzo pagato',eur(i.cost,1)],['Prezzo in vendita',i.target?eur(i.target,1):''],['Sul sito',i.web?'Pubblicato':'Non pubblicato'],[s?'Venduto in':'In magazzino da',d+' giorni']];
+  const kv=[['Categoria',i.cat],['Taglia',i.size],['Colore',i.color],['Condizione',i.cond],['Codice / SKU',i.sku],['Data acquisto',dIt(i.buyDate)],['Prezzo pagato',eur(i.cost,1)],['Prezzo in vendita',i.target?eur(i.target,1):''],['Scatola compresa',i.box==='Sì'&&i.boxCond?'Sì · '+i.boxCond:i.box],['Sul sito',i.web?'Pubblicato':'Non pubblicato'],[s?'Venduto in':'In magazzino da',d+' giorni']];
   if(s)kv.push(['Piattaforma',s.platform],['Data vendita',dIt(s.date)],['Venduto a',eur(s.price,1)],['Commissioni e sped.',eur(num(s.fees)+num(s.ship),1)],['Profitto',eur(profit(i),1)]);
   open(`<div class="gal">${ph.length?ph.map(p=>`<div>${img(p,name(i))}</div>`).join(''):`<div style="aspect-ratio:2/1">${noPh}</div>`}</div>
   <h3 style="margin-bottom:4px">${esc(name(i))}</h3>${i.notes?`<p class="note">${esc(i.notes)}</p>`:''}
@@ -551,11 +560,11 @@ function itemForm(id){
   ${F('f_size','Taglia',i.size)}${F('f_color','Colore',i.color)}
   <label>Condizione<select id="f_cond">${opts(CONDS,i.cond)}</select></label>${F('f_sku','Codice / SKU',i.sku)}
   ${F('f_cost','Prezzo pagato (€)',i.cost,'number')}${F('f_buy','Data acquisto',i.buyDate,'date')}
-  ${F('f_target','Prezzo in vendita (€)',i.target,'number')}<label>Pubblica sul sito<select id="f_web">${opts(['No','Sì'],i.web?'Sì':'No')}</select></label>
+  ${F('f_target','Prezzo in vendita (€)',i.target,'number')}<label>Pubblica sul sito<select id="f_web">${opts(['No','Sì'],i.web?'Sì':'No')}</select></label><label>Scatola compresa<select id="f_box" onchange="document.getElementById('l_boxc').hidden=this.value!=='Sì'">${opts(['—','Sì','No'],i.box||'—')}</select></label><label id="l_boxc" ${i.box==='Sì'?'':'hidden'}>Condizioni scatola<select id="f_boxc">${opts(['—','Come nuova','Ottime','Buone','Discrete','Danneggiata'],i.boxCond||'—')}</select></label>
   <label class="full">Descrizione prodotto (sul sito)<textarea id="f_notes" rows="3" placeholder="Dettagli, difetti, misure…">${esc(i.notes||'')}</textarea></label></div>`+foot(id?'delItem':''),()=>{
     if(!v('f_brand')&&!v('f_model'))return err('Inserisci almeno brand o modello.');
     if(v('f_cost')==='')return err('Inserisci il prezzo pagato.');
-    put('items',{...i,id:i.id||uid(),photos:PH,cat:v('f_cat'),brand:v('f_brand'),model:v('f_model'),size:v('f_size'),color:v('f_color'),cond:v('f_cond'),sku:v('f_sku'),cost:num(v('f_cost')),buyDate:v('f_buy')||today(),buyFrom:i.buyFrom||'',web:v('f_web')==='Sì',target:v('f_target')?num(v('f_target')):null,notes:v('f_notes'),status:i.status||'stock'});
+    put('items',{...i,id:i.id||uid(),photos:PH,cat:v('f_cat'),brand:v('f_brand'),model:v('f_model'),size:v('f_size'),color:v('f_color'),cond:v('f_cond'),sku:v('f_sku'),cost:num(v('f_cost')),buyDate:v('f_buy')||today(),buyFrom:i.buyFrom||'',web:v('f_web')==='Sì',box:v('f_box')==='—'?'':v('f_box'),boxCond:v('f_box')==='Sì'&&v('f_boxc')!=='—'?v('f_boxc'):'',target:v('f_target')?num(v('f_target')):null,notes:v('f_notes'),status:i.status||'stock'});
   });
   dlg.dataset.id=id||'';drawPh();
 }
@@ -636,6 +645,7 @@ document.addEventListener('click',e=>{
 dlg.addEventListener('change',e=>{if(e.target.id==='f_file'&&e.target.files.length)addFiles([...e.target.files]);if(e.target.id==='impfile'&&e.target.files[0])importJSON(e.target.files[0])});
 $('#per').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;PER=b.dataset.p;[...$('#per').children].forEach(x=>x.classList.toggle('on',x===b));renderDash()});
 ['#fPlat','#fCat'].forEach(s=>$(s).onchange=renderDash);
+$('#fYear').onchange=()=>{YEAR=+$('#fYear').value;PER='year';[...$('#per').children].forEach(x=>x.classList.toggle('on',x.dataset.p==='year'));renderDash()};
 ['#mQ','#mCat','#mSort'].forEach(s=>$(s).oninput=renderMag);
 ['#vQ','#vPlat'].forEach(s=>$(s).oninput=renderVen);
 function fillSel(sel,arr){const s=$(sel),cur=s.value,first=s.options[0].outerHTML;s.innerHTML=first+arr.map(x=>`<option>${esc(x)}</option>`).join('');if(arr.includes(cur))s.value=cur}
@@ -645,6 +655,9 @@ addEventListener('hashchange',route);
 function render(){
   const pl=[...new Set([...PLATS.filter(p=>p!=='Altro'),...sold().map(i=>i.sale.platform).filter(Boolean)])];
   fillSel('#fPlat',pl);fillSel('#vPlat',pl);fillSel('#fCat',CATS);fillSel('#mCat',CATS);
+  {const now=new Date().getFullYear(),ds=[...ITEMS.values()].flatMap(i=>[i.buyDate,i.sale?.date]).concat([...EXP.values()].map(e=>e.date)).filter(Boolean).map(d=>pd(d).getFullYear()).filter(y=>y>2000&&y<=now);
+   const y0=Math.min(now,...ds),ys=[];for(let y=now;y>=y0;y--)ys.push(y);
+   $('#fYear').innerHTML=ys.map(y=>`<option value="${y}" ${y===YEAR?'selected':''}>${y}</option>`).join('')}
   renderDash();renderMag();renderVen();renderFix();renderSpe();
 }
 route();render();initStore();
