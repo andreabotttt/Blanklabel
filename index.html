@@ -54,8 +54,8 @@ header{border-bottom:2px solid var(--ink);position:sticky;top:0;background:var(-
 @media(max-width:760px){.signed #bAcct{margin-left:auto!important}}
 @media(max-width:760px){
   .tnav,.acts{display:none}
-  .bnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--bg);border-top:1.5px solid var(--line);padding:6px 4px calc(6px + var(--sb))}
-  .bnav a{display:grid;justify-items:center;gap:2px;font-size:12px;padding:4px 0;min-height:48px}
+  .bnav{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--bg);border-top:1.5px solid var(--line);padding:6px 4px calc(6px + var(--sb))}
+  .bnav a{display:grid;justify-items:center;gap:2px;font-size:10.5px;letter-spacing:-.01em;min-width:0;overflow:hidden;padding:4px 0;min-height:48px}
   .bnav a svg{width:24px;height:24px}.bnav a.on{color:var(--ink)}.bnav a.on svg{color:var(--red)}
   .bnav .plus{align-self:center;justify-self:center;width:54px;height:54px;border-radius:50%;background:var(--red);color:#fff;border:0;font-size:30px;line-height:1;margin-top:-22px;box-shadow:0 6px 16px rgb(226 53 31/.35);cursor:pointer}
   body{padding-bottom:calc(84px + var(--sb))}
@@ -64,7 +64,7 @@ header{border-bottom:2px solid var(--ink);position:sticky;top:0;background:var(-
 </style>
 <header><div class="wrap top">
   <div class="logo"><span class="tag" aria-hidden="true"></span><b>BlankLabel</b><small>gestionale</small></div>
-  <nav class="tnav" id="tnav"><a href="#panoramica">Panoramica</a><a href="#magazzino">Magazzino</a><a href="#vendite">Vendite</a><a href="#spese">Spese</a></nav>
+  <nav class="tnav" id="tnav"><a href="#panoramica">Panoramica</a><a href="#magazzino">Magazzino</a><a href="#vendite">Vendite</a><a href="#ordini">Ordini</a><a href="#spese">Spese</a></nav>
   <div class="acts"><button class="btn g" data-a="exp">+ Spesa</button><button class="btn" data-a="add">+ Articolo</button></div><button class="btn g s" data-a="acct" id="bAcct" aria-label="Account e backup" style="margin-left:8px">Account</button>
 </div></header>
 <nav class="bnav" id="bnav" aria-label="Sezioni">
@@ -72,6 +72,7 @@ header{border-bottom:2px solid var(--ink);position:sticky;top:0;background:var(-
   <a href="#magazzino"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10"/></svg>Magazzino</a>
   <button class="plus" data-a="add" aria-label="Aggiungi articolo">+</button>
   <a href="#vendite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Vendite</a>
+  <a href="#ordini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>Ordini</a>
   <a href="#spese"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Spese</a>
 </nav>
 <div class="wrap"><p class="note" id="status">Caricamento dei tuoi dati…</p></div>
@@ -172,6 +173,8 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-sp
 .row .m{font-size:13px;color:var(--mut)}
 .row .r{text-align:right;white-space:nowrap}
 .row .r b{font-size:16px}
+.st{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--soft);color:var(--ink);white-space:nowrap}
+.st.spedito,.st.consegna{background:#fff4d6;color:#7a5400}.st.consegnato{background:#dff5e3;color:#14612a}.st.annullato{background:#fde2df;color:#a3220f}
 </style>
 <section class="view" id="v-magazzino">
   <div class="sec"><h2>Magazzino</h2><span class="note" id="magSum"></span></div>
@@ -187,6 +190,14 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-sp
   <div class="sec"><h2>Vendite</h2><span class="note" id="venSum"></span></div>
   <div class="filters"><input id="vQ" type="search" placeholder="Cerca articolo…" aria-label="Cerca vendite"><select id="vPlat" aria-label="Piattaforma"><option value="">Tutte le piattaforme</option></select></div>
   <div id="venBody"></div>
+</section>
+
+<section class="view" id="v-ordini">
+  <div class="sec"><h2>Ordini</h2><button class="btn" data-a="ord">+ Nuovo ordine</button></div>
+  <p class="sub">Gli ordini del sito arrivano qui da soli. Quando cambi stato, corriere o numero di spedizione, il cliente lo vede sul sito dall'omino in alto a destra, con la sua email e il numero d'ordine.</p>
+  <div class="filters"><input id="oQ" type="search" placeholder="Cerca per email, nome o numero…" aria-label="Cerca ordini"><select id="oSt" aria-label="Stato"><option value="">Tutti gli stati</option></select></div>
+  <p class="note" id="ordSum"></p>
+  <div id="ordBody"></div>
 </section>
 
 <section class="view" id="v-spese">
@@ -299,7 +310,48 @@ async function startData(){
   chan=sb.channel('rec').on('postgres_changes',{event:'*',schema:'public',table:'records',filter:'user_id=eq.'+USER.id},p=>{
     if(p.eventType==='DELETE'){const o=p.old;STORE[o.kind]?.delete(o.id)}else{const n=p.new;STORE[n.kind]?.set(n.id,{...n.data,id:n.id})}
     render()}).subscribe();
+  loadOrd();chanO&&sb.removeChannel(chanO);chanO=sb.channel('ord').on('postgres_changes',{event:'*',schema:'public',table:'ordini'},()=>loadOrd()).subscribe();
 }
+/* ---------- ordini clienti (visibili sul sito) ---------- */
+const ORD=new Map();let chanO=null,ordErr='';
+const OST=[['ricevuto','Ricevuto'],['preparazione','In preparazione'],['spedito','Spedito'],['consegna','In consegna'],['consegnato','Consegnato'],['annullato','Annullato']];
+const CORR=['','BRT','GLS','Poste Italiane','SDA','DHL','UPS','InPost','Altro'];
+const stL=k=>(OST.find(x=>x[0]===k)||[k,k])[1];
+async function loadOrd(){if(!sb||!USER)return;const {data,error}=await sb.from('ordini').select('*').order('created_at',{ascending:false});
+  if(error){ordErr=/relation|does not exist|schema cache/i.test(error.message)?'La sezione Ordini non è ancora attiva: serve lanciare una volta lo script nel pannello di Supabase.':'Non riesco a leggere gli ordini: '+error.message;ORD.clear()}else{ordErr='';ORD.clear();data.forEach(o=>ORD.set(o.id,o))}renderOrd()}
+function renderOrd(){
+  const sel=$('#oSt');if(sel&&sel.options.length<2)sel.innerHTML+=OST.map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
+  if(ordErr){$('#ordSum').textContent='';$('#ordBody').innerHTML=emptyBox('Ordini non disponibili',esc(ordErr),'');return}
+  const q=($('#oQ')?.value||'').trim().toLowerCase(),st=$('#oSt')?.value||'';
+  const xs=[...ORD.values()].filter(o=>(!st||o.stato===st)&&(!q||[o.email,o.cliente,o.numero,o.articoli].join(' ').toLowerCase().includes(q)));
+  const open=[...ORD.values()].filter(o=>!['consegnato','annullato'].includes(o.stato)).length;
+  $('#ordSum').textContent=ORD.size?`${ORD.size} ordini · ${open} da completare`:'';
+  if(!ORD.size){$('#ordBody').innerHTML=emptyBox('Nessun ordine','Gli ordini fatti sul sito arrivano qui da soli. Puoi anche aggiungerne uno a mano, per esempio per una vendita su Instagram.','<button type="button" class="btn" data-a="ord">+ Nuovo ordine</button>');return}
+  $('#ordBody').innerHTML='<div class="list">'+xs.map(o=>`<button type="button" class="row" data-a="ord" data-id="${esc(o.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(o.numero||'Ordine')} · ${esc(o.cliente||o.email)}${o.indirizzo&&o.stato==='ricevuto'?' · <span class="st">Dal sito</span>':''}</b><span class="m">${esc(o.email)} · ${dIt(String(o.created_at).slice(0,10))}${o.tracking?' · '+esc(o.corriere||'')+' '+esc(o.tracking):''}</span></span><span class="r"><span class="st ${esc(o.stato)}">${esc(stL(o.stato))}</span>${o.totale?`<b style="display:block;margin-top:4px">${eur(o.totale,1)}</b>`:''}</span></button>`).join('')+'</div>';
+}
+function nextNum(){const y=new Date().getFullYear(),n=[...ORD.values()].map(o=>+(String(o.numero||'').match(new RegExp('^BL-'+y+'-(\\d+)$'))||[])[1]||0);return `BL-${y}-${String(Math.max(0,...n)+1).padStart(4,'0')}`}
+function ordForm(id){
+  if(ordErr)return alert(ordErr);
+  const o=ORD.get(id)||{numero:'',stato:'ricevuto'};
+  const ship=[o.telefono&&'Tel. '+o.telefono,o.indirizzo,[o.cap,o.citta,o.provincia&&'('+o.provincia+')'].filter(Boolean).join(' ')].filter(Boolean);
+  open(`<h3>${id?'Modifica ordine':'Nuovo ordine'}</h3>${ship.length?`<div class="card" style="margin:0 0 14px;padding:12px 14px"><b style="font-size:14px">Spedire a</b><p class="note" style="color:var(--ink);padding:4px 0 0">${esc(o.cliente||'')}<br>${ship.map(esc).join('<br>')}</p>${o.note_cliente?`<p class="note">Nota del cliente: ${esc(o.note_cliente)}</p>`:''}</div>`:''}<div class="fg">
+  ${F('o_email','Email del cliente *',o.email,'email',' class="full"')}
+  ${F('o_cliente','Nome del cliente',o.cliente)}<label>Numero ordine<input id="o_numero" value="${esc(o.numero||'')}" placeholder="Automatico"></label>
+  <label class="full">Articoli<textarea id="o_art" rows="2" placeholder="Es. Maison Margiela · Tabi in pelle, taglia 42">${esc(o.articoli||'')}</textarea></label>
+  ${F('o_tot','Totale (€)',o.totale,'number')}
+  <label>Stato<select id="o_st">${OST.map(([k,l])=>`<option value="${k}"${k===o.stato?' selected':''}>${l}</option>`).join('')}</select></label>
+  <label>Corriere<select id="o_cor">${CORR.map(c=>`<option value="${esc(c)}"${c===(o.corriere||'')?' selected':''}>${c||'—'}</option>`).join('')}</select></label>
+  ${F('o_trk','Numero di spedizione',o.tracking)}
+  <label class="full">Messaggio per il cliente<textarea id="o_note" rows="2" placeholder="Es. Spedito oggi, consegna prevista domani.">${esc(o.note||'')}</textarea></label>
+  </div><p class="note">Attenzione: tutto quello che scrivi qui lo vede anche il cliente.</p>${foot(id?'delOrd':'')}`,()=>{
+    const email=v('o_email').toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return err('Scrivi un\'email valida del cliente.');
+    const row={email,cliente:v('o_cliente'),numero:v('o_numero')||null,articoli:v('o_art'),totale:v('o_tot')?num(v('o_tot')):null,stato:v('o_st'),corriere:v('o_cor'),tracking:v('o_trk'),note:v('o_note'),updated_at:new Date().toISOString()};
+    saveOrd(id,row);});
+  dlg.dataset.id=id||'';
+}
+async function saveOrd(id,row){status('Salvataggio ordine…');const q=id?sb.from('ordini').update(row).eq('id',id):sb.from('ordini').insert(row);const {error}=await q;
+  if(error){status('Ordine non salvato: '+error.message,1);return}status('');loadOrd()}
+async function delOrd(id){const {error}=await sb.from('ordini').delete().eq('id',id);if(error){status('Ordine non eliminato: '+error.message,1);return}ORD.delete(id);renderOrd()}
 let lastSync=Date.now();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&USER&&Date.now()-lastSync>5000){lastSync=Date.now();loadAll().then(render).catch(()=>{})}});
 async function initStore(){
@@ -634,7 +686,7 @@ function demo(){
 /* ---------- navigazione e eventi ---------- */
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
-  if(a==='close')close();else if(a==='add')itemForm();else if(a==='view')viewItem(id);else if(a==='edit')itemForm(id);else if(a==='sell')sellForm(id);else if(a==='exp')expForm(id);else if(a==='fix')fixForm(id);else if(a==='taxset')taxForm();else if(a==='acct')acctForm();else if(a==='expjson')exportJSON();else if(a==='expcsv')exportCSV();else if(a==='logout'){close();sb.auth.signOut()}else if(a==='demo')demo();
+  if(a==='close')close();else if(a==='add')itemForm();else if(a==='view')viewItem(id);else if(a==='edit')itemForm(id);else if(a==='sell')sellForm(id);else if(a==='exp')expForm(id);else if(a==='fix')fixForm(id);else if(a==='taxset')taxForm();else if(a==='ord')ordForm(id);else if(a==='delOrd'){const id2=dlg.dataset.id;confirmBox('Eliminare questo ordine? Il cliente non lo vedrà più.',()=>delOrd(id2))}else if(a==='acct')acctForm();else if(a==='expjson')exportJSON();else if(a==='expcsv')exportCSV();else if(a==='logout'){close();sb.auth.signOut()}else if(a==='demo')demo();
   else if(a==='rmph'){PH.splice(+b.dataset.k,1);drawPh()}
   else if(a==='unsell'){const i=ITEMS.get(id);confirmBox('Riportare «'+name(i)+'» in magazzino?',()=>{const c={...i,status:'stock'};delete c.sale;put('items',c)})}
   else if(a==='delItem'){const id2=dlg.dataset.id,i=ITEMS.get(id2);confirmBox('Eliminare «'+name(i)+'»?',()=>del('items',id2))}
@@ -647,9 +699,9 @@ $('#per').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 ['#fPlat','#fCat'].forEach(s=>$(s).onchange=renderDash);
 $('#fYear').onchange=()=>{YEAR=+$('#fYear').value;PER='year';[...$('#per').children].forEach(x=>x.classList.toggle('on',x.dataset.p==='year'));renderDash()};
 ['#mQ','#mCat','#mSort'].forEach(s=>$(s).oninput=renderMag);
-['#vQ','#vPlat'].forEach(s=>$(s).oninput=renderVen);
+['#vQ','#vPlat'].forEach(s=>$(s).oninput=renderVen);['#oQ','#oSt'].forEach(s=>$(s).oninput=renderOrd);
 function fillSel(sel,arr){const s=$(sel),cur=s.value,first=s.options[0].outerHTML;s.innerHTML=first+arr.map(x=>`<option>${esc(x)}</option>`).join('');if(arr.includes(cur))s.value=cur}
-const VIEWS=['panoramica','magazzino','vendite','spese'];
+const VIEWS=['panoramica','magazzino','vendite','ordini','spese'];
 function route(){close();const h=location.hash.slice(1),cur=VIEWS.includes(h)?h:'panoramica';VIEWS.forEach(x=>$('#v-'+x).classList.toggle('on',x===cur));document.querySelectorAll('.tnav a,.bnav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+cur));if(cur==='panoramica')drawChart();scrollTo(0,0)}
 addEventListener('hashchange',route);
 function render(){
@@ -658,7 +710,7 @@ function render(){
   {const now=new Date().getFullYear(),ds=[...ITEMS.values()].flatMap(i=>[i.buyDate,i.sale?.date]).concat([...EXP.values()].map(e=>e.date)).filter(Boolean).map(d=>pd(d).getFullYear()).filter(y=>y>2000&&y<=now);
    const y0=Math.min(now,...ds),ys=[];for(let y=now;y>=y0;y--)ys.push(y);
    $('#fYear').innerHTML=ys.map(y=>`<option value="${y}" ${y===YEAR?'selected':''}>${y}</option>`).join('')}
-  renderDash();renderMag();renderVen();renderFix();renderSpe();
+  renderDash();renderMag();renderVen();renderFix();renderSpe();renderOrd();
 }
 route();render();initStore();
 }
