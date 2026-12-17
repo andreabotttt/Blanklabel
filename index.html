@@ -225,6 +225,11 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-sp
 .phs{grid-column:1/-1;display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .phs .p{flex:none;width:84px;height:84px;border-radius:10px;overflow:hidden;position:relative;background:var(--soft)}
 .phs .p img{width:100%;height:100%;object-fit:cover}
+.phs .p.cover{outline:2px solid var(--ink,#111);outline-offset:-2px}
+.phs .p.cutp{background:#fff linear-gradient(45deg,#eee 25%,transparent 25%,transparent 75%,#eee 75%) 0 0/14px 14px,linear-gradient(45deg,#eee 25%,#fff 25%,#fff 75%,#eee 75%) 7px 7px/14px 14px}
+.phs .p.cutp img{object-fit:contain;padding:6px}
+.phs .p .pt{top:auto;bottom:4px;left:4px;right:4px;width:auto;height:24px;border-radius:12px;font-size:11px;font-weight:700;padding:0 6px}
+.phs .p .pt[disabled]{opacity:.7}
 .phs .p button{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgb(0 0 0/.65);color:#fff;cursor:pointer;font-size:16px;line-height:1}
 .phs label.addp{flex:none;width:84px;height:84px;border:2px dashed var(--line);border-radius:10px;display:grid;place-items:center;text-align:center;font-size:13px;color:var(--mut);cursor:pointer;font-weight:600}
 .phs input{position:absolute;width:1px;height:1px;opacity:0}
@@ -429,11 +434,60 @@ async function shrink(file,max,q){
   return{blob:await new Promise(r=>c.toBlob(r,'image/jpeg',q)),url:c.toDataURL('image/jpeg',q)};
 }
 async function savePhoto(file){
-  const{blob}=await shrink(file,1200,.8);
+  const{blob}=await shrink(file,1600,.85);
   const path=USER.id+'/'+uid()+'.jpg';
   const{error}=await sb.storage.from('photos').upload(path,blob,{contentType:'image/jpeg',cacheControl:'31536000'});
   if(error)throw error;return path;
 }
+
+
+/* ---------- scontorno della copertina (foto su fondo bianco) ---------- */
+const isCut=p=>/_cut\.(png|webp)$/i.test(String(p));
+const origOf=p=>String(p).replace(/_cut\.(png|webp)$/i,'.jpg');
+function cutCanvas(bmp){
+  const M=1400,k=Math.min(1,M/Math.max(bmp.width,bmp.height)),w=Math.max(1,Math.round(bmp.width*k)),h=Math.max(1,Math.round(bmp.height*k));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,w,h);
+  const D=x.getImageData(0,0,w,h),d=D.data,n=w*h,bd=[];
+  for(let i=0;i<w;i++)bd.push(i,(h-1)*w+i);for(let j=1;j<h-1;j++)bd.push(j*w,j*w+w-1);
+  const med=o=>{const a=bd.map(q=>d[q*4+o]).sort((p,q)=>p-q);return a[a.length>>1]},R=med(0),G=med(1),B=med(2),BL=(R+G+B)/3;
+  if(BL<170||Math.max(R,G,B)-Math.min(R,G,B)>30)return null; // il fondo non è chiaro
+  const dist=new Uint8Array(n);for(let q=0;q<n;q++){const i=q*4;dist[q]=Math.min(255,Math.max(Math.abs(d[i]-R),Math.abs(d[i+1]-G),Math.abs(d[i+2]-B)))}
+  if(bd.filter(q=>dist[q]<28).length<bd.length*.7)return null; // bordi non uniformi
+  // il fondo si allarga solo dove è liscio: un bordo (anche bianco su bianco) lo ferma
+  const L=new Float32Array(n);for(let q=0;q<n;q++){const i=q*4;L[q]=(d[i]*.3+d[i+1]*.59+d[i+2]*.11)}
+  const Lb=new Float32Array(n);for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const q=y*w+xx;Lb[q]=(L[q-w-1]+L[q-w]+L[q-w+1]+L[q-1]+L[q]+L[q+1]+L[q+w-1]+L[q+w]+L[q+w+1])/9}
+  const gr=new Uint8Array(n);for(let y=2;y<h-2;y++)for(let xx=2;xx<w-2;xx++){const q=y*w+xx;gr[q]=Math.min(255,Math.max(Math.abs(Lb[q+1]-Lb[q-1]),Math.abs(Lb[q+w]-Lb[q-w]))*2)}
+  const T=30,GT=9,ok=q=>dist[q]<T&&gr[q]<GT,reg=new Uint8Array(n),st=new Int32Array(n);let sp=0;
+  for(const q of bd)if(!reg[q]&&dist[q]<T){reg[q]=1;st[sp++]=q}
+  while(sp){const q=st[--sp],qx=q%w;
+    if(qx>0&&!reg[q-1]&&ok(q-1)){reg[q-1]=1;st[sp++]=q-1}
+    if(qx<w-1&&!reg[q+1]&&ok(q+1)){reg[q+1]=1;st[sp++]=q+1}
+    if(q>=w&&!reg[q-w]&&ok(q-w)){reg[q-w]=1;st[sp++]=q-w}
+    if(q<n-w&&!reg[q+w]&&ok(q+w)){reg[q+w]=1;st[sp++]=q+w}}
+  // buchi chiusi grandi dello stesso colore del fondo (es. il manico di una borsa)
+  {const seen=new Uint8Array(n),comp=new Int32Array(n),minA=n*.0015;for(let s0=0;s0<n;s0++){if(reg[s0]||seen[s0]||dist[s0]>=8)continue;let s2=0,cn=0;st[s2++]=s0;seen[s0]=1;
+    while(s2){const q=st[--s2],qx=q%w;comp[cn++]=q;for(const r of [qx>0?q-1:-1,qx<w-1?q+1:-1,q-w,q+w])if(r>=0&&r<n&&!seen[r]&&!reg[r]&&dist[r]<8){seen[r]=1;st[s2++]=r}}
+    if(cn>minA)for(let z=0;z<cn;z++)reg[comp[z]]=1}}
+  // bordo morbido (2 px) senza alone bianco
+  let band=new Uint8Array(n),cur=reg;for(let it=0;it<2;it++){const nx=new Uint8Array(cur);for(let q=0;q<n;q++)if(!cur[q]){const qx=q%w;if((qx>0&&cur[q-1])||(qx<w-1&&cur[q+1])||(q>=w&&cur[q-w])||(q<n-w&&cur[q+w])){nx[q]=1;if(!reg[q])band[q]=1}}cur=nx}
+  let x0=w,y0=h,x1=0,y1=0,solid=0;
+  for(let q=0;q<n;q++){const i=q*4;
+    if(reg[q]){const l=(d[i]+d[i+1]+d[i+2])/3,dk=BL-l,a=dist[q]<14||dk<10?0:Math.min(1,(dk-10)/110);d[i]=d[i+1]=d[i+2]=0;d[i+3]=Math.round(a*190)} // l'ombra resta come ombra vera
+    else{if(band[q]){const a=Math.max(.08,Math.min(1,dist[q]/80));if(a<1){d[i]=Math.max(0,Math.min(255,(d[i]-R*(1-a))/a));d[i+1]=Math.max(0,Math.min(255,(d[i+1]-G*(1-a))/a));d[i+2]=Math.max(0,Math.min(255,(d[i+2]-B*(1-a))/a));d[i+3]=Math.round(a*255)}}
+      solid++;const qx=q%w,qy=(q/w)|0;if(qx<x0)x0=qx;if(qx>x1)x1=qx;if(qy<y0)y0=qy;if(qy>y1)y1=qy}}
+  if(solid<n*.02||solid>n*.97)return null; // non ha trovato un pezzo sensato
+  x.putImageData(D,0,0);
+  // ritaglio centrato sul pezzo, con un po' di margine (anche per l'ombra)
+  const bw=x1-x0+1,bh=y1-y0+1,m=Math.round(Math.max(bw,bh)*.06),cx0=Math.max(0,x0-m),cy0=Math.max(0,y0-m),cw=Math.min(w,x1+m+1)-cx0,ch=Math.min(h,y1+Math.round(m*1.6)+1)-cy0;
+  const o=document.createElement('canvas');o.width=cw;o.height=ch;o.getContext('2d').drawImage(c,cx0,cy0,cw,ch,0,0,cw,ch);return o}
+async function uploadCut(bmp,origPath){
+  const c=cutCanvas(bmp);if(!c)return null;
+  let blob=await new Promise(r=>c.toBlob(r,'image/webp',.9)),ext='webp',type='image/webp';
+  if(!blob||blob.type!=='image/webp'){blob=await new Promise(r=>c.toBlob(r,'image/png'));ext='png';type='image/png'}
+  const path=String(origPath).replace(/\.jpg$/i,'')+'_cut.'+ext;
+  const{error}=await sb.storage.from('photos').upload(path,blob,{contentType:type,cacheControl:'31536000'});
+  if(error&&!/exist|duplicate/i.test(error.message||''))throw error;return path}
+async function cutFromPath(path){const r=await fetch(src(path),{mode:'cors'});if(!r.ok)throw new Error('foto non trovata');return uploadCut(await createImageBitmap(await r.blob()),path)}
 
 /* ---------- calcoli ---------- */
 const net=i=>i.sale?num(i.sale.price)-num(i.sale.fees)-num(i.sale.ship):0;
@@ -599,10 +653,17 @@ function viewItem(id){
   <div class="dact">${s?`<button type="button" class="btn g" data-a="unsell" data-id="${esc(id)}">Riporta in magazzino</button><button type="button" class="btn g" data-a="edit" data-id="${esc(id)}">Modifica pezzo</button><button type="button" class="btn" data-a="sell" data-id="${esc(id)}">Modifica vendita</button>`:`<button type="button" class="btn g" data-a="edit" data-id="${esc(id)}">Modifica</button><button type="button" class="btn r" data-a="sell" data-id="${esc(id)}">Segna come venduto</button>`}</div>`,null);
 }
 let busy=0,PH=[];
-function drawPh(){const box=dlg.querySelector('#f_ph');if(!box)return;box.innerHTML=PH.map((p,k)=>`<div class="p">${img(p,'')}<button type="button" data-a="rmph" data-k="${k}" aria-label="Rimuovi foto">×</button></div>`).join('')+`<label class="addp">${busy?'Caricamento…':'+ Foto'}<input type="file" id="f_file" accept="image/*" multiple></label>`}
+function drawPh(){const box=dlg.querySelector('#f_ph');if(!box)return;box.innerHTML=PH.map((p,k)=>`<div class="p${k===0?' cover':''}${isCut(p)?' cutp':''}">${img(p,'')}<button type="button" data-a="rmph" data-k="${k}" aria-label="Rimuovi foto">×</button>${k===0?(isCut(p)?'<button type="button" class="pt" data-a="uncut">Originale</button>':`<button type="button" class="pt" data-a="docut"${cutting?' disabled':''}>${cutting?'Scontorno…':'Scontorna'}</button>`):`<button type="button" class="pt" data-a="mkcover" data-k="${k}">Copertina</button>`}</div>`).join('')+`<label class="addp">${busy?'Caricamento…':'+ Foto'}<input type="file" id="f_file" accept="image/*" multiple></label>`}
+let cutting=0;
 async function addFiles(files){
-  for(const f of files){busy++;drawPh();try{PH.push(await savePhoto(f))}catch(e){err('Una foto non è stata caricata: '+(e.message||e))}busy--;drawPh()}
+  for(const f of files){busy++;drawPh();try{const path=await savePhoto(f);
+    if(PH.length===0){cutting++;drawPh();let cp=null;try{cp=await uploadCut(await createImageBitmap(f),path)}catch(e){}cutting--;
+      PH.push(cp||path);if(!cp)err('La copertina non è stata scontornata: il fondo non sembra bianco. Puoi riprovare con «Scontorna».')}
+    else PH.push(path)}catch(e){err('Una foto non è stata caricata: '+(e.message||e))}busy--;drawPh()}
 }
+async function cutCover(){if(!PH.length||isCut(PH[0])||cutting)return;busy++;cutting++;drawPh();
+  try{const cp=await cutFromPath(PH[0]);if(cp)PH[0]=cp;else err('Non riesco a scontornare questa foto: serve un fondo bianco o molto chiaro.')}catch(e){err('Scontorno non riuscito: '+(e.message||e))}
+  cutting--;busy--;drawPh()}
 function itemForm(id){
   const i=ITEMS.get(id)||{cat:'Scarpe',cond:CONDS[2],buyDate:today()};PH=[...(i.photos||[])];
   open(`<h3>${id?'Modifica articolo':'Nuovo articolo'}</h3><div class="fg">
@@ -688,6 +749,9 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a==='close')close();else if(a==='add')itemForm();else if(a==='view')viewItem(id);else if(a==='edit')itemForm(id);else if(a==='sell')sellForm(id);else if(a==='exp')expForm(id);else if(a==='fix')fixForm(id);else if(a==='taxset')taxForm();else if(a==='ord')ordForm(id);else if(a==='delOrd'){const id2=dlg.dataset.id;confirmBox('Eliminare questo ordine? Il cliente non lo vedrà più.',()=>delOrd(id2))}else if(a==='acct')acctForm();else if(a==='expjson')exportJSON();else if(a==='expcsv')exportCSV();else if(a==='logout'){close();sb.auth.signOut()}else if(a==='demo')demo();
   else if(a==='rmph'){PH.splice(+b.dataset.k,1);drawPh()}
+  else if(a==='uncut'){PH[0]=origOf(PH[0]);drawPh()}
+  else if(a==='docut'){cutCover()}
+  else if(a==='mkcover'){const k=+b.dataset.k;if(PH[0]&&isCut(PH[0]))PH[0]=origOf(PH[0]);const [p]=PH.splice(k,1);PH.unshift(p);drawPh();cutCover()}
   else if(a==='unsell'){const i=ITEMS.get(id);confirmBox('Riportare «'+name(i)+'» in magazzino?',()=>{const c={...i,status:'stock'};delete c.sale;put('items',c)})}
   else if(a==='delItem'){const id2=dlg.dataset.id,i=ITEMS.get(id2);confirmBox('Eliminare «'+name(i)+'»?',()=>del('items',id2))}
   else if(a==='delFix'){const id2=dlg.dataset.id;confirmBox('Eliminare questo costo fisso?',()=>del('fixed',id2))}
