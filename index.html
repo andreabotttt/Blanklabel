@@ -78,7 +78,7 @@ header{border-bottom:2px solid var(--ink);position:sticky;top:0;background:var(-
 @media(max-width:480px){.bnav a{font-size:10px;letter-spacing:-.025em}}@media(max-width:370px){.bnav a{font-size:9px}}
 .c12{grid-template-columns:repeat(12,minmax(0,1fr));gap:3px}.c12>div>span{height:90px}.c12 i{width:70%}.c12 small{display:flex;justify-content:flex-end}#valSum{display:block;font-size:15px;font-weight:500;color:var(--mut)}#valBody .adh{margin-top:20px}
 #rt{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));max-width:760px;margin:auto}#rt[hidden]{display:none}#rt .note{margin:0;min-height:40px}.rth{display:flex;justify-content:space-between;align-items:center;font-size:18px}
-.rtw{flex:1;min-height:0;overflow:auto;background:var(--soft);border-radius:12px;display:grid;place-items:center;place-items:safe center}.rtw canvas{display:block;max-width:none;width:calc(100% * var(--z,1));height:auto}
+.rtw{flex:1;min-height:0;overflow:hidden;position:relative;background:#2b2b2b;border-radius:12px;touch-action:none;user-select:none;-webkit-user-select:none}.rtw.prev{background:repeating-conic-gradient(#e6e6e6 0 25%,#fff 0 50%) 0 0/20px 20px}.rtw canvas{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;image-rendering:auto}.rtzb{position:absolute;right:8px;bottom:8px;display:flex;gap:6px;z-index:2}.rtzb button{width:40px;height:40px;border-radius:10px;border:0;background:rgba(255,255,255,.92);color:#111;font-size:20px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer}
 .rtb{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rtb button{min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);font-weight:600;cursor:pointer}.rtb [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.rtb [data-k="1"][aria-pressed=true]{background:#0f8a44;border-color:#0f8a44;color:#fff}.rtb [data-k="2"][aria-pressed=true]{background:#d22d18;border-color:#d22d18;color:#fff}.rtb :disabled{opacity:.4}.rts{display:flex;gap:12px;align-items:center;font-weight:600}.rts input{flex:1;accent-color:var(--red)}
 .note{font-size:14px;color:var(--mut);padding:8px 0;margin:0}.note.w{color:var(--amb)}
 </style>
@@ -606,94 +606,116 @@ function guided(I,p,w,h,r,eps){
   const a=new Float32Array(n),b=new Float32Array(n);
   for(let i=0;i<n;i++){const v=mII[i]-mI[i]*mI[i],cv=mIp[i]-mI[i]*mp[i];a[i]=cv/(v+eps);b[i]=mp[i]-a[i]*mI[i]}
   const ma=boxBlur(a,w,h,r),mb=boxBlur(b,w,h,r),q=new Float32Array(n);for(let i=0;i<n;i++)q[i]=ma[i]*I[i]+mb[i];return q}
-async function aiCutCanvas(bmp){
+// maschera del modello alla grandezza w x h (alfa 0..1) e colore medio del fondo
+async function aiMask(bmp,w,h,d){
   const ses=await aiSession();
-  const M=1100,k=Math.min(1,M/Math.max(bmp.width,bmp.height)),w=Math.max(1,Math.round(bmp.width*k)),h=Math.max(1,Math.round(bmp.height*k));
-  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,w,h);
-  // 1) maschera dal modello a 320x320
   const S=320,s=document.createElement('canvas');s.width=s.height=S;const sx=s.getContext('2d',{willReadFrequently:true});sx.drawImage(bmp,0,0,S,S);
   const px=sx.getImageData(0,0,S,S).data,inp=new Float32Array(3*S*S),mean=[.485,.456,.406],std=[.229,.224,.225];
   for(let i=0;i<S*S;i++)for(let ch=0;ch<3;ch++)inp[ch*S*S+i]=(px[i*4+ch]/255-mean[ch])/std[ch];
   const res=await ses.run({[ses.inputNames[0]]:new ort.Tensor('float32',inp,[1,3,S,S])});
   const o=res[ses.outputNames[0]].data;let mn=Infinity,mx=-Infinity;for(let i=0;i<S*S;i++){if(o[i]<mn)mn=o[i];if(o[i]>mx)mx=o[i]}
   if(!(mx-mn>.2))return null;
-  // 2) la maschera torna alla grandezza della foto
   const mc=document.createElement('canvas');mc.width=mc.height=S;const mxc=mc.getContext('2d'),md=mxc.createImageData(S,S);
   for(let i=0;i<S*S;i++){const v=Math.round((o[i]-mn)/(mx-mn)*255);md.data[i*4]=md.data[i*4+1]=md.data[i*4+2]=v;md.data[i*4+3]=255}mxc.putImageData(md,0,0);
   const big=document.createElement('canvas');big.width=w;big.height=h;const bx=big.getContext('2d',{willReadFrequently:true});bx.imageSmoothingQuality='high';bx.drawImage(mc,0,0,w,h);
-  const bm=bx.getImageData(0,0,w,h).data,D=x.getImageData(0,0,w,h),d=D.data,n=w*h,P=new Float32Array(n),I=new Float32Array(n);
+  const bm=bx.getImageData(0,0,w,h).data,n=w*h,P=new Float32Array(n),I=new Float32Array(n);
   for(let i=0;i<n;i++){P[i]=bm[i*4]/255;I[i]=(d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114)/255}
-  // 3) bordi precisi con il filtro guidato
-  const r=Math.max(2,Math.round(Math.max(w,h)/220));const q=guided(I,P,w,h,r,1e-4);
-  // colore medio del fondo (dove il modello è sicuro che sia fondo)
-  let br=0,bg=0,bb=0,bn=0;for(let i=0;i<n;i+=3)if(P[i]<.04){br+=d[i*4];bg+=d[i*4+1];bb+=d[i*4+2];bn++}if(bn){br/=bn;bg/=bn;bb/=bn}
+  const q=guided(I,P,w,h,Math.max(2,Math.round(Math.max(w,h)/220)),1e-4),A=new Float32Array(n);
+  let br=0,bg=0,bb=0,bn=0;for(let i=0;i<n;i+=3)if(P[i]<.04){br+=d[i*4];bg+=d[i*4+1];bb+=d[i*4+2];bn++}
+  for(let i=0;i<n;i++){let a=(q[i]-.12)/.76;a=a<0?0:a>1?1:a;A[i]=a*a*(3-2*a)}
+  return{A,bg:bn?[br/bn,bg/bn,bb/bn]:null}}
+// toglie il colore del fondo dai bordi semitrasparenti
+function decontam(d,i,a,bg){if(!bg||a<=0||a>=.98)return;for(let ch=0;ch<3;ch++)d[i+ch]=Math.max(0,Math.min(255,(d[i+ch]-bg[ch]*(1-a))/a))}
+function cropTo(c,x0,y0,x1,y1,mr){const w=c.width,h=c.height,m=Math.round(Math.max(x1-x0,y1-y0)*mr),a=Math.max(0,x0-m),b=Math.max(0,y0-m),cw=Math.min(w,x1+m+1)-a,ch=Math.min(h,y1+m+1)-b;
+  const o=document.createElement('canvas');o.width=cw;o.height=ch;o.getContext('2d').drawImage(c,a,b,cw,ch,0,0,cw,ch);return o}
+async function aiCutCanvas(bmp){
+  const M=1100,k=Math.min(1,M/Math.max(bmp.width,bmp.height)),w=Math.max(1,Math.round(bmp.width*k)),h=Math.max(1,Math.round(bmp.height*k));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,w,h);
+  const D=x.getImageData(0,0,w,h),d=D.data,r=await aiMask(bmp,w,h,d);if(!r)return null;
   let x0=w,y0=h,x1=0,y1=0,solid=0;
-  for(let i=0;i<n;i++){let a=(q[i]-.12)/.76;a=a<0?0:a>1?1:a;a=a*a*(3-2*a);
-    const j=i*4;if(a>0&&a<.98&&bn){for(let ch=0;ch<3;ch++){const B=ch?ch===1?bg:bb:br;d[j+ch]=Math.max(0,Math.min(255,(d[j+ch]-B*(1-a))/a))}}
-    d[j+3]=Math.round(a*255);
+  for(let i=0;i<w*h;i++){const a=r.A[i];decontam(d,i*4,a,r.bg);d[i*4+3]=Math.round(a*255);
     if(a>.5){solid++;const xx=i%w,yy=(i/w)|0;if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy}}
-  if(solid<n*.01)return null;
-  x.putImageData(D,0,0);
-  const bw=x1-x0+1,bh=y1-y0+1,m=Math.round(Math.max(bw,bh)*.05),cx0=Math.max(0,x0-m),cy0=Math.max(0,y0-m),cw=Math.min(w,x1+m+1)-cx0,ch=Math.min(h,y1+m+1)-cy0;
-  const out=document.createElement('canvas');out.width=cw;out.height=ch;out.getContext('2d').drawImage(c,cx0,cy0,cw,ch,0,0,cw,ch);return out}
+  if(solid<w*h*.01)return null;
+  x.putImageData(D,0,0);return cropTo(c,x0,y0,x1,y1,.05)}
 
-/* ritocco: chi usa l'app segna cosa tenere e cosa togliere, i bordi li trova il programma */
-function seedMask(px,w,h,seed,near){ // distanza lungo la foto: attraversare un bordo costa molto
-  const n=w*h,D=new Int32Array(n).fill(1e9),lab=new Uint8Array(n),C=2048,B=Array.from({length:C},()=>[]);let left=0;
-  for(let q=0;q<n;q++)if(seed[q]){D[q]=0;lab[q]=seed[q];B[0].push(q);left++}
-  for(let d=0;left>0;d++){const b=B[d%C];
-    for(let z=0;z<b.length;z++){const q=b[z];left--;if(D[q]!==d)continue;const x=q%w,i=q*4;
-      for(const t of[x>0?q-1:-1,x<w-1?q+1:-1,q-w,q+w]){if(t<0||t>=n)continue;const j=t*4,a=Math.abs(px[i]-px[j]),e=Math.abs(px[i+1]-px[j+1]),f=Math.abs(px[i+2]-px[j+2]),m=Math.max(a,e,f),c=d+(near[t]?(lab[q]===2?0:12):1)+Math.min(2000,(Math.max(0,m-3)**2)>>1);
-        if(c<D[t]){D[t]=c;lab[t]=lab[q];B[c%C].push(t);left++}}}
-    b.length=0}
-  return lab}
+/* ---------- ritocco a mano: parte dallo scontorno automatico, zoom con due dita, pennello preciso o «magico» ---------- */
 let RT=null;
 async function retouch(){
   if(!PH.length||busy)return;busy++;const path=origOf(PH[0]);let bmp;
   try{const f=await fetch(src(path),{mode:'cors'});if(!f.ok)throw 0;bmp=await createImageBitmap(await f.blob())}catch(e){busy--;return err('Non riesco ad aprire la foto originale.')}
-  busy--;const M=1100,k=Math.min(1,M/Math.max(bmp.width,bmp.height)),w=Math.round(bmp.width*k),h=Math.round(bmp.height*k),k2=Math.min(1,460/Math.max(w,h)),sw=Math.round(w*k2),sh=Math.round(h*k2);
-  const mk=(a,b)=>{const c=document.createElement('canvas');c.width=a;c.height=b;return c},ph=mk(w,h),sm=mk(sw,sh);ph.getContext('2d').drawImage(bmp,0,0,w,h);const sx=sm.getContext('2d',{willReadFrequently:true});sx.imageSmoothingQuality='high';sx.drawImage(ph,0,0,sw,sh);
-  RT={path,w,h,k2,sw,sh,ph,spx:sx.getImageData(0,0,sw,sh).data,st:[],tool:1,fine:false,zoom:1,cur:null,mask:null,size:22};
-  const box=$('#rt');box.hidden=false;box.innerHTML=`<div class="rth"><b>Ritocca lo scontorno</b><button type="button" class="btn g s" data-a="rtx">Annulla</button></div><p class="note" id="rtMsg">Passa il dito sul pezzo con «Tieni», poi sulla scatola o su ciò che non vuoi con «Togli».</p><div class="rtw"><canvas id="rtC" width="${w}" height="${h}"></canvas></div>
+  const M=1300,k=Math.min(1,M/Math.max(bmp.width,bmp.height)),w=Math.round(bmp.width*k),h=Math.round(bmp.height*k);
+  const mk=(a,b)=>{const c=document.createElement('canvas');c.width=a;c.height=b;return c};
+  const ph=mk(w,h),px=ph.getContext('2d',{willReadFrequently:true});px.drawImage(bmp,0,0,w,h);const pd=px.getImageData(0,0,w,h).data;
+  const mc=mk(w,h),mx=mc.getContext('2d',{willReadFrequently:true}),MD=mx.createImageData(w,h);let bg=null,auto=false;
+  const box=$('#rt');box.hidden=false;box.innerHTML=`<div class="rth"><b>Ritocca lo scontorno</b><button type="button" class="btn g s" data-a="rtx">Annulla</button></div><p class="note" id="rtMsg">Preparo lo scontorno automatico…</p>`;
+  try{const r=await aiMask(bmp,w,h,pd);if(r){bg=r.bg;auto=true;for(let i=0;i<w*h;i++){const j=i*4;MD.data[j]=MD.data[j+1]=MD.data[j+2]=255;MD.data[j+3]=Math.round(r.A[i]*255)}}}catch(e){console.warn('AI',e)}
+  if(!auto)for(let i=0;i<w*h;i++){const j=i*4;MD.data[j]=MD.data[j+1]=MD.data[j+2]=MD.data[j+3]=255}
+  mx.putImageData(MD,0,0);busy--;if(!$('#rt')||box.hidden)return;
+  RT={path,w,h,ph,pd,mc,mx,bg,tool:2,magic:true,prev:false,size:36,undo:[],ptr:new Map(),cur:null,pinch:null,v:{s:1,tx:0,ty:0},hover:null,raf:0,tint:mk(w,h),tmp:mk(w,h)};
+  box.innerHTML=`<div class="rth"><b>Ritocca lo scontorno</b><button type="button" class="btn g s" data-a="rtx">Annulla</button></div>
+  <p class="note" id="rtMsg"></p>
+  <div class="rtw" id="rtW"><canvas id="rtC" width="${w}" height="${h}"></canvas><div class="rtzb"><button type="button" data-a="rtzm" aria-label="Riduci">−</button><button type="button" data-a="rtzf" aria-label="Adatta">⤢</button><button type="button" data-a="rtzp" aria-label="Ingrandisci">+</button></div></div>
   <div class="rtb"><button type="button" data-a="rtt" data-k="1">Tieni</button><button type="button" data-a="rtt" data-k="2">Togli</button><button type="button" data-a="rtt" data-k="0">Sposta</button></div>
-  <div class="rtb"><button type="button" data-a="rtf">Preciso</button><button type="button" data-a="rtz">Zoom 1×</button><button type="button" data-a="rtu">Indietro</button></div>
-  <label class="rts">Pennello<input type="range" id="rtS" min="6" max="60" value="22"></label><button type="button" class="btn" data-a="rtok" id="rtOk" disabled>Usa questo scontorno</button>`;
-  $('#rtS').oninput=e=>{RT.size=+e.target.value};const c=$('#rtC');
-  const pt=e=>{const b=c.getBoundingClientRect();return[(e.clientX-b.left)/b.width*w,(e.clientY-b.top)/b.height*h]};
-  c.onpointerdown=e=>{if(!RT.tool||RT.cur)return;e.preventDefault();try{c.setPointerCapture(e.pointerId)}catch(_){}RT.cur={id:e.pointerId,t:RT.tool,fine:RT.fine,r:RT.size/c.getBoundingClientRect().width*w/2,p:[pt(e)]};rtDraw()};
-  c.onpointermove=e=>{if(RT?.cur?.id!==e.pointerId)return;RT.cur.p.push(pt(e));rtDraw()};
-  c.onpointerup=c.onpointercancel=e=>{if(RT?.cur?.id!==e.pointerId)return;RT.st.push(RT.cur);RT.cur=null;rtCalc()};
+  <div class="rtb"><button type="button" data-a="rtm">Magico</button><button type="button" data-a="rtp">Anteprima</button><button type="button" data-a="rtu">Indietro</button></div>
+  <label class="rts">Pennello<input type="range" id="rtS" min="8" max="90" value="36"></label><button type="button" class="btn" data-a="rtok" id="rtOk">Usa questo scontorno</button>`;
+  $('#rtS').oninput=e=>{RT.size=+e.target.value;rtDraw()};
+  const W=$('#rtW'),c=$('#rtC');c.style.width=w+'px';c.style.height=h+'px';rtFit();
+  const loc=e=>{const b=W.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+  const img=([a,b])=>[(a-RT.v.tx)/RT.v.s,(b-RT.v.ty)/RT.v.s];
+  W.onpointerdown=e=>{if(e.target.closest('button'))return;e.preventDefault();try{W.setPointerCapture(e.pointerId)}catch(_){}
+    RT.ptr.set(e.pointerId,loc(e));
+    if(RT.ptr.size===2){ // due dita: zoom e spostamento; il tratto appena iniziato si annulla
+      if(RT.cur){if(RT.cur.n<10&&Date.now()-RT.cur.t0<250){rtRestore(RT.undo.pop())}RT.cur=null}
+      const[p,q]=[...RT.ptr.values()];RT.pinch={d:Math.hypot(p[0]-q[0],p[1]-q[1])||1,m:[(p[0]+q[0])/2,(p[1]+q[1])/2],v:{...RT.v}};return}
+    if(RT.ptr.size>2)return;
+    const p=loc(e);if(!RT.tool||e.button===1||e.button===2){RT.pan={p,v:{...RT.v}};return}
+    rtBegin(img(p))};
+  W.onpointermove=e=>{const p=loc(e);RT.hover=e.pointerType==='mouse'?img(p):null;
+    if(!RT.ptr.has(e.pointerId)){if(RT.hover)rtDraw();return}
+    RT.ptr.set(e.pointerId,p);
+    if(RT.pinch&&RT.ptr.size>=2){const[a,b]=[...RT.ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],P=RT.pinch,s=rtClampS(P.v.s*d/P.d);
+      RT.v={s,tx:m[0]-(P.m[0]-P.v.tx)*s/P.v.s,ty:m[1]-(P.m[1]-P.v.ty)*s/P.v.s};rtView();return}
+    if(RT.pan){RT.v={...RT.pan.v,tx:RT.pan.v.tx+p[0]-RT.pan.p[0],ty:RT.pan.v.ty+p[1]-RT.pan.p[1]};rtView();return}
+    if(RT.cur)rtPaint(img(p))};
+  W.onpointerup=W.onpointercancel=e=>{RT.ptr.delete(e.pointerId);if(e.pointerType!=='mouse'){RT.hover=null;rtDraw()}if(RT.ptr.size<2)RT.pinch=null;if(!RT.ptr.size){RT.pan=null;if(RT.cur){RT.cur=null;rtUi()}}};
+  W.onpointerleave=()=>{RT.hover=null;rtDraw()};
+  W.onwheel=e=>{e.preventDefault();const p=loc(e);rtZoomAt(p,Math.exp(-e.deltaY*.0015))};
+  W.oncontextmenu=e=>e.preventDefault();
+  window.addEventListener('resize',rtFit);
   rtUi();rtDraw()}
-function rtStroke(x,s,k,col){x.strokeStyle=x.fillStyle=col;x.lineWidth=Math.max(1,s.r*2*k);x.lineCap=x.lineJoin='round';x.beginPath();s.p.forEach(([a,b],i)=>i?x.lineTo(a*k,b*k):x.moveTo(a*k,b*k));if(s.p.length<2)x.lineTo(s.p[0][0]*k+.1,s.p[0][1]*k);x.stroke()}
-function rtMap(ss,w,h,k){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});for(const s of ss)rtStroke(x,s,k,s.t===1?'#f00':'#00f');const d=x.getImageData(0,0,w,h).data,o=new Uint8Array(w*h);for(let q=0;q<o.length;q++)if(d[q*4+3]>127)o[q]=d[q*4]>d[q*4+2]?1:2;return o}
-function rtCalc(){
-  const{w,h,sw,sh,spx,k2,st}=RT,sm=st.filter(s=>!s.fine);RT.mask=null;
-  if(sm.some(s=>s.t===1)){
-    const seed=rtMap(sm,sw,sh,k2),bd=[];for(let x=0;x<sw;x++)bd.push(x,(sh-1)*sw+x);for(let y=1;y<sh-1;y++)bd.push(y*sw,y*sw+sw-1);
-    const med=o=>{const a=bd.map(q=>spx[q*4+o]).sort((a,b)=>a-b);return a[a.length>>1]},R=[med(0),med(1),med(2)];
-    for(const q of bd)if(!seed[q]&&Math.max(...R.map((v,o)=>Math.abs(spx[q*4+o]-v)))<45)seed[q]=2; // il fondo ai bordi
-    const near=new Uint8Array(sw*sh),E=new Float32Array(sh*6),okb=(q)=>Math.max(...R.map((v,o)=>Math.abs(spx[q*4+o]-v)))<45;
-    for(let y=0;y<sh;y++)for(let s=0;s<2;s++)for(let o=0;o<3;o++){let a=0,n=0;for(let yy=Math.max(0,y-2);yy<=Math.min(sh-1,y+2);yy++)for(let k=0;k<5;k++){const q=yy*sw+(s?sw-1-k:k);if(okb(q)){a+=spx[q*4+o];n++}}E[y*6+s*3+o]=n?a/n:-1}
-    for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){let dm=0;for(let o=0;o<3;o++){let a=E[y*6+o],b=E[y*6+3+o];if(a<0)a=b<0?R[o]:b;if(b<0)b=a;dm=Math.max(dm,Math.abs(spx[(y*sw+x)*4+o]-(a+(b-a)*x/sw)))}near[y*sw+x]=dm<9?1:0}
-    const lab=seedMask(spx,sw,sh,seed,near),m=document.createElement('canvas');m.width=sw;m.height=sh;const mx=m.getContext('2d'),md=mx.createImageData(sw,sh);
-    for(let q=0;q<lab.length;q++){md.data[q*4]=md.data[q*4+1]=md.data[q*4+2]=lab[q]===1?255:0;md.data[q*4+3]=255}mx.putImageData(md,0,0);
-    const b=document.createElement('canvas');b.width=w;b.height=h;const x=b.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(m,0,0,w,h);
-    const bm=x.getImageData(0,0,w,h).data,d=RT.ph.getContext('2d').getImageData(0,0,w,h).data,n=w*h,P=new Float32Array(n),I=new Float32Array(n);
-    for(let i=0;i<n;i++){P[i]=bm[i*4]/255;I[i]=(d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114)/255}
-    const g=guided(I,P,w,h,Math.max(2,Math.round(Math.max(w,h)/220)),1e-4),A=new Uint8ClampedArray(n);
-    for(let i=0;i<n;i++){let a=(g[i]-.2)/.6;a=a<0?0:a>1?1:a;A[i]=a*a*(3-2*a)*255}
-    const fine=st.filter(s=>s.fine);if(fine.length){const f=rtMap(fine,w,h,1);for(let i=0;i<n;i++)if(f[i])A[i]=f[i]===1?255:0}
-    RT.mask=A;const ov=document.createElement('canvas');ov.width=w;ov.height=h;const ox=ov.getContext('2d'),od=ox.createImageData(w,h);for(let i=0;i<n;i++){od.data[i*4]=od.data[i*4+1]=od.data[i*4+2]=255;od.data[i*4+3]=(255-A[i])*.86}ox.putImageData(od,0,0);RT.ov=ov}
-  $('#rtOk').disabled=!RT.mask;$('#rtMsg').textContent=RT.mask?'La parte sbiadita verrà tolta. Aggiungi tratti dove sbaglia; con «Preciso» tieni o togli solo dove passi.':st.length?'Ora segna il pezzo da tenere con «Tieni».':'Passa il dito sul pezzo con «Tieni», poi sulla scatola o su ciò che non vuoi con «Togli».';rtUi();rtDraw()}
-function rtDraw(){const c=$('#rtC'),x=c.getContext('2d');x.drawImage(RT.ph,0,0);if(RT.mask)x.drawImage(RT.ov,0,0);
-  const S=RT.mask?(RT.cur?[RT.cur]:[]):[...RT.st,...(RT.cur?[RT.cur]:[])];x.globalAlpha=.55;for(const s of S)rtStroke(x,s,1,s.t===1?'#12a150':'#e2351f');x.globalAlpha=1}
-function rtUi(){const b=$('#rt');b.querySelectorAll('[data-a=rtt]').forEach(e=>e.setAttribute('aria-pressed',+e.dataset.k===RT.tool));const f=b.querySelector('[data-a=rtf]');f.setAttribute('aria-pressed',RT.fine);f.disabled=!RT.mask;b.querySelector('[data-a=rtz]').textContent='Zoom '+RT.zoom+'×';b.querySelector('[data-a=rtu]').disabled=!RT.st.length;const c=$('#rtC');c.style.touchAction=RT.tool?'none':'pan-x pan-y';c.style.setProperty('--z',RT.zoom)}
-function rtClose(){RT=null;const b=$('#rt');b.hidden=true;b.innerHTML=''}
-async function rtSave(){const{w,h,ph,mask,path}=RT,b=$('#rtOk');b.disabled=true;b.textContent='Salvo…';
-  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(ph,0,0);const D=x.getImageData(0,0,w,h);let x0=w,y0=h,x1=-1,y1=-1;
-  for(let i=0;i<w*h;i++){D.data[i*4+3]=mask[i];if(mask[i]>127){const a=i%w,y=(i/w)|0;if(a<x0)x0=a;if(a>x1)x1=a;if(y<y0)y0=y;if(y>y1)y1=y}}
-  if(x1<0){b.disabled=false;b.textContent='Usa questo scontorno';$('#rtMsg').textContent='Non resta niente: segna il pezzo con «Tieni».';return}
-  x.putImageData(D,0,0);const m=Math.round(Math.max(x1-x0,y1-y0)*.05),a=Math.max(0,x0-m),y=Math.max(0,y0-m),cw=Math.min(w,x1+m+1)-a,ch=Math.min(h,y1+m+1)-y,o=document.createElement('canvas');o.width=cw;o.height=ch;o.getContext('2d').drawImage(c,a,y,cw,ch,0,0,cw,ch);
+function rtClampS(s){const f=RT.fit||1;return Math.max(f*.8,Math.min(f*12,s))}
+function rtFit(){if(!RT)return;const W=$('#rtW');if(!W)return;const vw=W.clientWidth,vh=W.clientHeight,s=Math.min(vw/RT.w,vh/RT.h);RT.fit=s;RT.v={s,tx:(vw-RT.w*s)/2,ty:(vh-RT.h*s)/2};rtView()}
+function rtZoomAt(p,f){const v=RT.v,s=rtClampS(v.s*f);RT.v={s,tx:p[0]-(p[0]-v.tx)*s/v.s,ty:p[1]-(p[1]-v.ty)*s/v.s};rtView()}
+function rtView(){const c=$('#rtC');if(!c)return;const{s,tx,ty}=RT.v;c.style.transform=`translate(${tx}px,${ty}px) scale(${s})`;rtDraw()}
+function rtSnap(){const d=RT.mx.getImageData(0,0,RT.w,RT.h).data,a=new Uint8Array(RT.w*RT.h);for(let i=0;i<a.length;i++)a[i]=d[i*4+3];RT.undo.push(a);if(RT.undo.length>12)RT.undo.shift()}
+function rtRestore(a){if(!a)return;const D=RT.mx.createImageData(RT.w,RT.h);for(let i=0;i<a.length;i++){const j=i*4;D.data[j]=D.data[j+1]=D.data[j+2]=255;D.data[j+3]=a[i]}RT.mx.putImageData(D,0,0);rtDraw()}
+function rtRef([x,y]){const{w,h,pd}=RT,r=[0,0,0];let n=0;x=Math.round(x);y=Math.round(y);for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++){const X=x+a,Y=y+b;if(X<0||Y<0||X>=w||Y>=h)continue;const j=(Y*w+X)*4;r[0]+=pd[j];r[1]+=pd[j+1];r[2]+=pd[j+2];n++}return n?r.map(v=>v/n):null}
+function rtBegin(p){rtSnap();RT.cur={t:RT.tool,magic:RT.magic,r:RT.size/2/RT.v.s,last:p,n:0,t0:Date.now(),ref:RT.magic?rtRef(p):null};RT.hover=p;rtSeg(p,p)}
+function rtPaint(p){const c=RT.cur;if(!c)return;RT.hover=p;rtSeg(c.last,p);c.last=p;c.n++}
+// un pezzo di tratto: preciso = esattamente dove passi; magico = solo i punti col colore simile a dove hai iniziato
+function rtSeg(a,b){const c=RT.cur,{w,h,mx}=RT,r=c.r;
+  if(!c.magic||!c.ref){mx.save();mx.globalCompositeOperation=c.t===1?'source-over':'destination-out';mx.strokeStyle='#fff';mx.lineWidth=r*2;mx.lineCap=mx.lineJoin='round';mx.beginPath();mx.moveTo(a[0],a[1]);mx.lineTo(b[0]+.01,b[1]);mx.stroke();mx.restore();rtDraw();return}
+  const x0=Math.max(0,Math.floor(Math.min(a[0],b[0])-r)),y0=Math.max(0,Math.floor(Math.min(a[1],b[1])-r)),x1=Math.min(w-1,Math.ceil(Math.max(a[0],b[0])+r)),y1=Math.min(h-1,Math.ceil(Math.max(a[1],b[1])+r));
+  if(x1<x0||y1<y0)return;const bw=x1-x0+1,bh=y1-y0+1,D=mx.getImageData(x0,y0,bw,bh),d=D.data,pd=RT.pd,R=c.ref,dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,T=34,F=18;
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){const X=x0+x,Y=y0+y;let t=L?((X-a[0])*dx+(Y-a[1])*dy)/L:0;t=t<0?0:t>1?1:t;const ex=X-a[0]-t*dx,ey=Y-a[1]-t*dy,dd=Math.sqrt(ex*ex+ey*ey);if(dd>r)continue;
+    const j=(Y*w+X)*4,cd=Math.max(Math.abs(pd[j]-R[0]),Math.abs(pd[j+1]-R[1]),Math.abs(pd[j+2]-R[2]));if(cd>T+F)continue;
+    const s=Math.min(1,(T+F-cd)/F)*Math.min(1,(r-dd)/Math.max(1,r*.25)),k=(y*bw+x)*4,cur=d[k+3]/255,nv=c.t===1?Math.max(cur,s):Math.min(cur,1-s);d[k]=d[k+1]=d[k+2]=255;d[k+3]=Math.round(nv*255)}
+  mx.putImageData(D,x0,y0);rtDraw()}
+function rtDraw(){if(!RT||RT.raf)return;RT.raf=requestAnimationFrame(rtRender)}
+function rtRender(){$('#rtW')?.classList.toggle('prev',!!RT?.prev);const T=RT;if(!T)return;T.raf=0;const c=$('#rtC');if(!c)return;const x=c.getContext('2d'),{w,h}=T;x.globalCompositeOperation='source-over';
+  if(T.prev){x.clearRect(0,0,w,h);
+    const t=T.tmp.getContext('2d');t.globalCompositeOperation='source-over';t.clearRect(0,0,w,h);t.drawImage(T.ph,0,0);t.globalCompositeOperation='destination-in';t.drawImage(T.mc,0,0);x.drawImage(T.tmp,0,0)}
+  else{x.drawImage(T.ph,0,0);const t=T.tint.getContext('2d');t.globalCompositeOperation='source-over';t.fillStyle='rgba(225,40,30,.55)';t.clearRect(0,0,w,h);t.fillRect(0,0,w,h);t.globalCompositeOperation='destination-out';t.drawImage(T.mc,0,0);x.drawImage(T.tint,0,0)}
+  if(T.hover&&T.tool){x.beginPath();x.arc(T.hover[0],T.hover[1],T.size/2/T.v.s,0,7);x.lineWidth=1.5/T.v.s;x.strokeStyle='#000';x.stroke();x.lineWidth=.75/T.v.s;x.strokeStyle='#fff';x.stroke()}}
+function rtUi(){const b=$('#rt');if(!b||!RT)return;b.querySelectorAll('[data-a=rtt]').forEach(e=>e.setAttribute('aria-pressed',+e.dataset.k===RT.tool));
+  b.querySelector('[data-a=rtm]').setAttribute('aria-pressed',RT.magic);b.querySelector('[data-a=rtp]').setAttribute('aria-pressed',RT.prev);b.querySelector('[data-a=rtu]').disabled=!RT.undo.length;
+  $('#rtMsg').textContent=RT.prev?'Così verrà la foto. Tocca di nuovo «Anteprima» per continuare a ritoccare.':RT.tool===0?'Trascina per spostarti. Con due dita ingrandisci e ti sposti in qualsiasi momento.':(RT.tool===1?'«Tieni»: riporta indietro le parti del pezzo tolte per sbaglio.':'«Togli»: passa sulla scatola o sul fondo (in rosso quello che verrà tolto).')+(RT.magic?' Magico: cambia solo i punti col colore di dove inizi.':' Preciso: cambia esattamente dove passi.')}
+function rtClose(){if(RT?.raf)cancelAnimationFrame(RT.raf);window.removeEventListener('resize',rtFit);RT=null;const b=$('#rt');b.hidden=true;b.innerHTML=''}
+async function rtSave(){const{w,h,ph,mx,path,bg}=RT,b=$('#rtOk');b.disabled=true;b.textContent='Salvo…';
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(ph,0,0);const D=x.getImageData(0,0,w,h),m=mx.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=-1,y1=-1;
+  for(let i=0;i<w*h;i++){const j=i*4,a=m[j+3];decontam(D.data,j,a/255,bg);D.data[j+3]=a;if(a>127){const X=i%w,Y=(i/w)|0;if(X<x0)x0=X;if(X>x1)x1=X;if(Y<y0)y0=Y;if(Y>y1)y1=Y}}
+  if(x1<0){b.disabled=false;b.textContent='Usa questo scontorno';$('#rtMsg').textContent='Non resta niente: riporta il pezzo con «Tieni».';return}
+  x.putImageData(D,0,0);const o=cropTo(c,x0,y0,x1,y1,.05);
   try{const p=await storeCut(o,path,'_r'+Date.now());if(PH.length&&origOf(PH[0])===path)PH[0]=p;rtClose();drawPh();try{proposeColor(o)}catch(e){}}catch(e){b.disabled=false;b.textContent='Usa questo scontorno';$('#rtMsg').textContent='Salvataggio non riuscito: '+(e.message||e)}}
 /* colore proposto dalla foto scontornata */
 function colorOf(c){const k=Math.min(1,120/Math.max(c.width,c.height)),t=document.createElement('canvas');t.width=Math.max(1,c.width*k|0);t.height=Math.max(1,c.height*k|0);const x=t.getContext('2d',{willReadFrequently:true});x.drawImage(c,0,0,t.width,t.height);const d=x.getImageData(0,0,t.width,t.height).data,N={};let n=0;
@@ -856,7 +878,8 @@ function adsCard(p){if(NOADS.includes(p))return'';
 let adFiles=null;
 function adForm(id){const i=ITEMS.get(id),p=$('#vPlat').value;if(!i||!p)return;const L=i.listed?.[p],ph=(i.photos||[]).map(x=>isCut(x)?origOf(x):x),old=L&&days(L.date,today())>=every(p);
   const price=num(L?.price)||num(i.target)||'',tt=[i.brand,i.model,i.size?'tg '+i.size:''].filter(Boolean).join(' ');
-  const de=/^(Taglia|Marchio|Colore|Misure):/m.test(i.notes||'')?i.notes:[name(i),i.notes||false,'',!!i.size&&'Taglia: '+i.size,!!i.color&&'Colore: '+i.color,!!i.cond&&'Condizioni: '+i.cond,i.box==='Sì'&&'Scatola inclusa'+(i.boxCond?' ('+i.boxCond+')':''),'Misure: [scrivi qui le misure]'].filter(x=>x||x==='').join('\n');
+  const has=f=>new RegExp('^'+f+'\\s*:','mi').test(i.notes||'');
+  const de=(has('Taglia')||has('Marchio'))?i.notes:[name(i),'',i.notes||false,'',!!i.size&&'Taglia: '+i.size,!has('Colore')&&!!i.color&&'Colore: '+i.color,!!i.cond&&'Condizioni: '+i.cond,i.box==='Sì'&&'Scatola inclusa'+(i.boxCond?' ('+i.boxCond+')':''),!has('Misure')&&'Misure: [scrivi qui le misure]'].filter(x=>x||x==='').join('\n').replace(/\n{3,}/g,'\n\n');
   const cp=(t,el)=>`<div class="rep"><div><b>${t}</b><button type="button" class="btn g s" data-a="copy">Copia</button></div>${el}</div>`;
   open(`<h3>${L?'Ricarica':'Pubblica'} su ${esc(p)}</h3>${old?`<p class="note" style="padding:0 0 10px">Online da ${days(L.date,today())} giorni. Elimina prima il vecchio annuncio, così non resta doppio, e cambia qualcosa: prima foto, testo o prezzo.</p>`:''}
   ${ph.length?`<div class="phs">${ph.map(x=>`<div class="p">${img(x,'')}</div>`).join('')}</div><button type="button" class="btn g s" data-a="adph" id="adPh" disabled style="margin:8px 0;width:100%">Preparo le foto…</button>`:'<p class="note">Questo pezzo non ha foto: aggiungile da Magazzino.</p>'}
@@ -1122,9 +1145,11 @@ const MATS=[['pelle scamosciata|suede|camoscio','Pelle scamosciata'],['vernice|p
 const CWORDS=[['sneakers?|scarp[ae]|boots?|stival[ei]|stivalett[io]|derby|loafers?|mocassin[io]|sandal[io]|ballerin[ae]|air max|jordan|dunk|tabi','Scarpe'],['bors[ae]|tote|bag|zaino|tracolla|baguette|pochette|clutch|saddle','Borse'],['giacc[ah]e?|jacket|felpa|hoodie|maglia|maglione|t-?shirt|camicia|pantaloni|jeans|cappotto|coat|parka|bomber|blazer|gonna|vestito|abito|cardigan|top|corsetto|gilet','Vestiti'],['cintura|belt|cappell(o|ino)|cap|beanie|occhiali|sciarpa|anello|collana|bracciale|portafogli[o]?|wallet|cravatta','Accessori']];
 const findW=(L,t)=>L.find(([w])=>new RegExp('(^|[^a-zà-ù])('+w+')(?![a-zà-ù])','i').test(t))?.[1]||'';
 function draftOf(o){const n=[o.brand,o.model].filter(Boolean).join(' ');if(!n)return'';const known=findW(CWORDS,o.model||''),k={Scarpe:'Scarpe',Borse:'Borsa'}[o.cat],low=s=>String(s).toLowerCase();
-  const L=[['Marchio',o.brand],['Taglia',o.size],['Colore',o.color&&low(o.color)],['Materiale',o.mat&&low(o.mat)],['Misure',o.meas],['Scatola',o.box==='Sì'?'inclusa'+(o.boxCond?' (condizioni: '+low(o.boxCond)+')':''):o.box==='No'?'non inclusa':''],['Codice',o.sku]].filter(x=>x[1]).map(x=>x.join(': '));
+  /* marca, modello, taglia, condizioni e scatola sono già campi della scheda e il sito li mostra nella tabella: qui non si ripetono.
+     colore, materiale e misure restano come righe «Campo: valore», che il sito sposta nella stessa tabella */
+  const L=[['Colore',o.color&&low(o.color)],['Materiale',o.mat&&low(o.mat)],['Misure',o.meas]].filter(x=>x[1]).map(x=>x.join(': '));
   const st=/^nuovo con/i.test(o.cond)?"L'articolo è nuovo, completo di cartellino.":/^nuovo/i.test(o.cond)?"L'articolo è nuovo, privo di cartellino.":o.cond?"L'articolo si presenta in "+low(o.cond)+'.':'',fl=o.flaws?'Si segnala quanto segue: '+low(o.flaws[0])+o.flaws.slice(1).replace(/\.$/,'')+'.':'';
-  return[(k&&!known?k+' ':'')+n,[st,fl].filter(Boolean).join(' '),L.join('\n'),"Le fotografie ritraggono l'articolo reale, nelle condizioni in cui si trova: quanto mostrato nelle immagini corrisponde esattamente a ciò che verrà consegnato.",(o.meas?'Per ulteriori dettagli o fotografie':'Per misure, ulteriori dettagli o fotografie')+' siamo a completa disposizione.'].filter(Boolean).join('\n\n')}
+  return[fl,L.join('\n'),"Le fotografie ritraggono l'articolo reale, nelle condizioni in cui si trova: ogni segno d'uso è visibile nelle foto e indicato qui.",(o.meas?'Per ulteriori dettagli o fotografie':'Per misure, ulteriori dettagli o fotografie')+' siamo a completa disposizione.'].filter(Boolean).join('\n\n')}
 const formItem=()=>({cat:v('f_cat'),brand:v('f_brand'),model:v('f_model'),size:v('f_size'),color:v('f_color'),mat:v('f_mat'),cond:v('f_cond'),flaws:v('f_flaws'),meas:v('f_meas'),sku:v('f_sku'),box:v('f_box')==='—'?'':v('f_box'),boxCond:v('f_box')==='Sì'&&v('f_boxc')!=='—'?v('f_boxc'):''});
 function redraft(){const t=dlg.querySelector('#f_notes');if(!t)return;if(DAUTO)t.value=draftOf(formItem());t.rows=Math.min(18,Math.max(5,t.value.split('\n').length+1));$('#f_nh').textContent=DAUTO?'Bozza automatica: si aggiorna mentre compili. Se la modifichi, resta la tua.':'Testo modificato da te.';$('#f_nb').hidden=DAUTO}
 function formInput(e){const id=e.target.id;if(id==='f_color'&&e.isTrusted){delete e.target.dataset.auto;$('#f_colh').textContent=''}if(id==='f_notes')DAUTO=!v('f_notes');else if(id==='f_cat')CATT=true;else if(id==='f_model'){const m=v('f_model'),c=findW(CWORDS,m),x=dlg.querySelector('#f_mat'),mt=findW(MATS,m);if(c&&!CATT)dlg.querySelector('#f_cat').value=c;if(x&&(!x.value||x.dataset.auto)){x.value=mt;x.dataset.auto='1'}}else if(id==='f_mat')delete e.target.dataset.auto;if(id!=='f_file')redraft()}
@@ -1216,7 +1241,7 @@ function demo(){
 /* ---------- navigazione e eventi ---------- */
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
-  if(a==='close')close();else if(a==='add')itemForm();else if(a==='view')viewItem(id);else if(a==='edit')itemForm(id);else if(a==='sell')sellForm(id);else if(a==='exp')expForm(id);else if(a==='fix')fixForm(id);else if(a==='taxset')taxForm();else if(a==='ord')ordForm(id);else if(a==='delOrd'){const id2=dlg.dataset.id;confirmBox('Eliminare questo ordine? Il cliente non lo vedrà più.',()=>delOrd(id2))}else if(a==='acct')acctForm();else if(a==='rep')repForm(id);else if(a==='ad')adForm(id);else if(a==='adph')adPhotos();else if(a==='adsall'){adsAll=adsAll===id?'':id;renderPlat()}else if(a==='adoff'){const i=ITEMS.get(id),l={...(i.listed||{})};delete l[$('#vPlat').value];close();put('items',{...i,listed:l})}else if(a==='chmenu'){e.preventDefault();chMenu(!$('#chM').classList.contains('on'))}else if(a==='chx')chMenu(false);else if(a==='chgo'){$('#vPlat').value=id;$('#vQ').value='';renderVen();chMenu(false);location.hash==='#vendite'?scrollTo(0,0):location.hash='vendite'}else if(a==='copy')copyRep(b);else if(a==='relok'){const i=ITEMS.get(id),q=$('#vPlat').value;if(i?.listed?.[q])put('items',{...i,listed:{...i.listed,[q]:{...i.listed[q],date:today()}}})}else if(a==='acc')accForm();else if(a==='vmag'){location.hash='magazzino';setTimeout(()=>{$('#valCard').open=true;scrollTo(0,0)},60)}else if(a==='lab')labForm(id.split(','));else if(a==='labprint')labPrint(id.split(','));else if(a==='labimg')labSave(id.split(',')).catch(()=>err('Salvataggio non riuscito.'));else if(a==='laball'){labAll=!labAll;renderLab()}else if(a==='fil'){const f=$('#fils');f.hidden=!f.hidden;b.setAttribute('aria-expanded',!f.hidden)}else if(a==='insall'){insAll=!insAll;renderDash()}else if(a==='tab'){document.querySelectorAll('.tabs button').forEach(x=>{const y=x===b;x.setAttribute('aria-selected',y);$('#t-'+x.dataset.id).hidden=!y});if(id==='mesi')drawChart()}else if(a==='retouch')retouch();else if(a==='rtx')rtClose();else if(a==='rtt'){RT.tool=+b.dataset.k;rtUi()}else if(a==='rtf'){RT.fine=!RT.fine;rtUi()}else if(a==='rtz'){RT.zoom=RT.zoom%3+1;rtUi()}else if(a==='rtu'){RT.st.pop();rtCalc()}else if(a==='rtok')rtSave();else if(a==='redraft'){DAUTO=true;redraft()}else if(a==='expjson')exportJSON();else if(a==='expcsv')exportCSV();else if(a==='logout'){close();sb.auth.signOut()}else if(a==='demo')demo();
+  if(a==='close')close();else if(a==='add')itemForm();else if(a==='view')viewItem(id);else if(a==='edit')itemForm(id);else if(a==='sell')sellForm(id);else if(a==='exp')expForm(id);else if(a==='fix')fixForm(id);else if(a==='taxset')taxForm();else if(a==='ord')ordForm(id);else if(a==='delOrd'){const id2=dlg.dataset.id;confirmBox('Eliminare questo ordine? Il cliente non lo vedrà più.',()=>delOrd(id2))}else if(a==='acct')acctForm();else if(a==='rep')repForm(id);else if(a==='ad')adForm(id);else if(a==='adph')adPhotos();else if(a==='adsall'){adsAll=adsAll===id?'':id;renderPlat()}else if(a==='adoff'){const i=ITEMS.get(id),l={...(i.listed||{})};delete l[$('#vPlat').value];close();put('items',{...i,listed:l})}else if(a==='chmenu'){e.preventDefault();chMenu(!$('#chM').classList.contains('on'))}else if(a==='chx')chMenu(false);else if(a==='chgo'){$('#vPlat').value=id;$('#vQ').value='';renderVen();chMenu(false);location.hash==='#vendite'?scrollTo(0,0):location.hash='vendite'}else if(a==='copy')copyRep(b);else if(a==='relok'){const i=ITEMS.get(id),q=$('#vPlat').value;if(i?.listed?.[q])put('items',{...i,listed:{...i.listed,[q]:{...i.listed[q],date:today()}}})}else if(a==='acc')accForm();else if(a==='vmag'){location.hash='magazzino';setTimeout(()=>{$('#valCard').open=true;scrollTo(0,0)},60)}else if(a==='lab')labForm(id.split(','));else if(a==='labprint')labPrint(id.split(','));else if(a==='labimg')labSave(id.split(',')).catch(()=>err('Salvataggio non riuscito.'));else if(a==='laball'){labAll=!labAll;renderLab()}else if(a==='fil'){const f=$('#fils');f.hidden=!f.hidden;b.setAttribute('aria-expanded',!f.hidden)}else if(a==='insall'){insAll=!insAll;renderDash()}else if(a==='tab'){document.querySelectorAll('.tabs button').forEach(x=>{const y=x===b;x.setAttribute('aria-selected',y);$('#t-'+x.dataset.id).hidden=!y});if(id==='mesi')drawChart()}else if(a==='retouch')retouch();else if(a==='rtx')rtClose();else if(a==='rtt'){RT.tool=+b.dataset.k;rtUi();rtDraw()}else if(a==='rtm'){RT.magic=!RT.magic;rtUi()}else if(a==='rtp'){RT.prev=!RT.prev;rtUi();rtDraw()}else if(a==='rtzp'||a==='rtzm'){const W=$('#rtW');rtZoomAt([W.clientWidth/2,W.clientHeight/2],a==='rtzp'?1.6:1/1.6)}else if(a==='rtzf')rtFit();else if(a==='rtu'){rtRestore(RT.undo.pop());rtUi()}else if(a==='rtok')rtSave();else if(a==='redraft'){DAUTO=true;redraft()}else if(a==='expjson')exportJSON();else if(a==='expcsv')exportCSV();else if(a==='logout'){close();sb.auth.signOut()}else if(a==='demo')demo();
   else if(a==='rmph'){PH.splice(+b.dataset.k,1);drawPh()}
   else if(a==='uncut'){PH[0]=origOf(PH[0]);drawPh()}
   else if(a==='docut'){cutCover()}
