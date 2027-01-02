@@ -475,7 +475,8 @@ function ordForm(id){
     saveOrd(id,row);});
   dlg.dataset.id=id||'';
 }
-async function saveOrd(id,row){status('Salvataggio ordine…');const q=id?sb.from('ordini').update(row).eq('id',id):sb.from('ordini').insert(row);const {error}=await q;
+async function saveOrd(id,row){status('Salvataggio ordine…');const prev=id?ORD.get(id):null;const q=id?sb.from('ordini').update(row).eq('id',id):sb.from('ordini').insert(row);const {error}=await q;
+  if(!error&&row.stato==='spedito'&&row.tracking&&row.email&&(!prev||prev.stato!=='spedito'||prev.tracking!==row.tracking)){const num=row.numero||prev?.numero;if(num)sb.functions.invoke('email-ordini',{body:{tipo:'spedito',numero:num}}).then(({data,error:e})=>{status(e?'Ordine salvato, ma la mail di spedizione non è partita: controlla Brevo.':(data&&data.gia?'Ordine salvato.':'Ordine salvato: il cliente ha ricevuto la mail con il tracking.'),!!e)}).catch(()=>status('Ordine salvato, ma la mail di spedizione non è partita.',1))}
   if(error){status('Ordine non salvato: '+error.message,1);return}status('');loadOrd()}
 async function delOrd(id){const {error}=await sb.from('ordini').delete().eq('id',id);if(error){status('Ordine non eliminato: '+error.message,1);return}ORD.delete(id);renderOrd()}
 let lastSync=Date.now();
