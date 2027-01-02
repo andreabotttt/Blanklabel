@@ -97,6 +97,12 @@ header{border-bottom:2px solid var(--ink);position:sticky;top:0;background:var(-
 
 <style>
 .view{display:none;padding-bottom:48px}.view.on{display:block}
+.st.pag{background:#e3f4e8;color:#1e6b35}.st.nopag{background:#fdf0dc;color:#8a5300}
+#bqSec{margin-top:40px}.bq{list-style:none;margin:0;padding:0}.bq li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.bq li.new .qt::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red,#d33);margin-right:8px;vertical-align:1px}
+.bq .qt{font-size:15px;font-weight:600;overflow-wrap:anywhere}.bq .qm{grid-column:1;font-size:13px;color:var(--mut);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.bq .tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--soft)}.bq .tag.no{background:#fde8e8;color:#a31515}
+.bq .x{grid-row:1/3;grid-column:2;align-self:center;border:0;background:transparent;color:var(--mut);font-size:20px;width:36px;height:36px;border-radius:8px;cursor:pointer}.bq .x:hover{background:var(--soft)}
 .sec{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:22px 0 10px}
 .sec h2{font-size:clamp(26px,5vw,36px);font-weight:800;letter-spacing:-.02em}
 .sub{margin:0 0 12px;color:var(--mut);font-size:14px}
@@ -233,6 +239,11 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-sp
   <div class="filters"><input id="oQ" type="search" placeholder="Cerca per email, nome o numero…" aria-label="Cerca ordini"><select id="oSt" aria-label="Stato"><option value="">Tutti gli stati</option></select></div>
   <p class="note" id="ordSum"></p>
   <div id="ordBody"></div>
+  <div class="sec" id="bqSec"><h2>Domande dall'assistente</h2><button type="button" class="btn g s" data-a="bqr">Segna tutte lette</button></div>
+  <p class="sub">Le domande che i clienti scrivono nell'assistente del sito. Quelle <b>senza risposta</b> sono i dubbi che l'assistente non sapeva risolvere: usale per capire cosa aggiungere.</p>
+  <div class="filters"><select id="bqF" aria-label="Filtra domande"><option value="">Tutte le domande</option><option value="no">Senza risposta</option><option value="new">Da leggere</option></select></div>
+  <p class="note" id="bqSum"></p>
+  <div id="bqBody"></div>
 </section>
 
 <section class="view" id="v-spese">
@@ -411,7 +422,7 @@ async function startData(){
   chan=sb.channel('rec').on('postgres_changes',{event:'*',schema:'public',table:'records',filter:'user_id=eq.'+USER.id},p=>{
     if(p.eventType==='DELETE'){const o=p.old;STORE[o.kind]?.delete(o.id)}else{const n=p.new;STORE[n.kind]?.set(n.id,{...n.data,id:n.id})}
     render()}).subscribe();
-  loadOrd();chanO&&sb.removeChannel(chanO);chanO=sb.channel('ord').on('postgres_changes',{event:'*',schema:'public',table:'ordini'},()=>loadOrd()).subscribe();
+  loadOrd();loadBq();chanO&&sb.removeChannel(chanO);chanO=sb.channel('ord').on('postgres_changes',{event:'*',schema:'public',table:'ordini'},()=>loadOrd()).subscribe();
 }
 /* ---------- ordini clienti (visibili sul sito) ---------- */
 const ORD=new Map();let chanO=null,ordErr='';
@@ -420,6 +431,20 @@ const CORR=['','BRT','GLS','Poste Italiane','SDA','DHL','UPS','InPost','Altro'];
 const stL=k=>(OST.find(x=>x[0]===k)||[k,k])[1];
 async function loadOrd(){if(!sb||!USER)return;const {data,error}=await sb.from('ordini').select('*').order('created_at',{ascending:false});
   if(error){ordErr=/relation|does not exist|schema cache/i.test(error.message)?'La sezione Ordini non è ancora attiva: serve lanciare una volta lo script nel pannello di Supabase.':'Non riesco a leggere gli ordini: '+error.message;ORD.clear()}else{ordErr='';ORD.clear();data.forEach(o=>ORD.set(o.id,o))}renderOrd()}
+/* ---------- domande fatte all'assistente del sito ---------- */
+let BQ=[],bqErr='';const BQT={ship:'Spedizione',order:'Ordine',pay:'Pagamento',ret:'Resi',auth:'Autenticità',cond:'Condizioni',size:'Taglia',uniq:'Disponibilità',sell:'Vendere a noi',about:'Chi siamo',cont:'Contatti',hello:'Saluto',thx:'Ringraziamento'};
+async function loadBq(){if(!sb||!USER)return;const {data,error}=await sb.from('bot_domande').select('*').order('created_at',{ascending:false}).limit(500);
+  if(error){bqErr=/relation|does not exist|schema cache/i.test(error.message)?"L'archivio delle domande non è ancora attivo: serve lanciare una volta lo script domande-assistente.sql nel pannello di Supabase (SQL Editor).":'Non riesco a leggere le domande: '+error.message;BQ=[]}else{bqErr='';BQ=data}renderBq()}
+function renderBq(){const B=$('#bqBody');if(!B)return;
+  if(bqErr){$('#bqSum').textContent='';B.innerHTML=emptyBox('Archivio non disponibile',esc(bqErr),'');return}
+  const f=$('#bqF')?.value||'',xs=BQ.filter(q=>!f||(f==='no'?!q.risposta_trovata:!q.letta)),nr=BQ.filter(q=>!q.risposta_trovata).length,nw=BQ.filter(q=>!q.letta).length;
+  $('#bqSum').textContent=BQ.length?`${BQ.length} domande · ${nr} senza risposta · ${nw} da leggere`:'';
+  if(!BQ.length){B.innerHTML=emptyBox('Ancora nessuna domanda','Quando qualcuno scrive una domanda nell\'assistente del sito, la trovi qui.','');return}
+  if(!xs.length){B.innerHTML='<p class="note">Nessuna domanda con questo filtro.</p>';return}
+  const d=t=>new Date(t).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  B.innerHTML='<ul class="bq">'+xs.map(q=>`<li class="${q.letta?'':'new'}"><div class="qt">${esc(q.domanda)}</div><button type="button" class="x" data-a="bqd" data-id="${q.id}" aria-label="Elimina domanda">×</button><div class="qm"><span>${d(q.created_at)}</span><span>${esc((q.lingua||'').toUpperCase())}</span>${q.risposta_trovata?`<span class="tag">${esc(BQT[q.argomento]||q.argomento||'')}</span>`:'<span class="tag no">Senza risposta</span>'}</div></li>`).join('')+'</ul>'}
+async function bqRead(){const ids=BQ.filter(q=>!q.letta).map(q=>q.id);if(!ids.length)return;const {error}=await sb.from('bot_domande').update({letta:true}).in('id',ids);if(error)return status('Non riesco ad aggiornare: '+error.message,1);BQ.forEach(q=>q.letta=true);renderBq()}
+async function bqDel(id){if(!confirm('Eliminare questa domanda dall\'archivio?'))return;const {error}=await sb.from('bot_domande').delete().eq('id',id);if(error)return status('Non riesco a eliminare: '+error.message,1);BQ=BQ.filter(q=>q.id!=id);renderBq()}
 function renderOrd(){
   const sel=$('#oSt');if(sel&&sel.options.length<2)sel.innerHTML+=OST.map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
   if(ordErr){$('#ordSum').textContent='';$('#ordBody').innerHTML=emptyBox('Ordini non disponibili',esc(ordErr),'');return}
@@ -428,13 +453,13 @@ function renderOrd(){
   const open=[...ORD.values()].filter(o=>!['consegnato','annullato'].includes(o.stato)).length;
   $('#ordSum').textContent=ORD.size?`${ORD.size} ordini · ${open} da completare`:'';
   if(!ORD.size){$('#ordBody').innerHTML=emptyBox('Nessun ordine','Gli ordini fatti sul sito arrivano qui da soli. Puoi anche aggiungerne uno a mano, per esempio per una vendita su Instagram.','<button type="button" class="btn" data-a="ord">+ Nuovo ordine</button>');return}
-  $('#ordBody').innerHTML='<div class="list">'+xs.map(o=>`<button type="button" class="row" data-a="ord" data-id="${esc(o.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(o.numero||'Ordine')} · ${esc(o.cliente||o.email)}${o.indirizzo&&o.stato==='ricevuto'?' · <span class="st">Dal sito</span>':''}</b><span class="m">${esc(o.email)} · ${dIt(String(o.created_at).slice(0,10))}${o.tracking?' · '+esc(o.corriere||'')+' '+esc(o.tracking):''}</span></span><span class="r"><span class="st ${esc(o.stato)}">${esc(stL(o.stato))}</span>${o.totale?`<b style="display:block;margin-top:4px">${eur(o.totale,1)}</b>`:''}</span></button>`).join('')+'</div>';
+  $('#ordBody').innerHTML='<div class="list">'+xs.map(o=>`<button type="button" class="row" data-a="ord" data-id="${esc(o.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(o.numero||'Ordine')} · ${esc(o.cliente||o.email)}${o.indirizzo&&o.stato==='ricevuto'?' · <span class="st">Dal sito</span>':''}</b><span class="m">${esc(o.email)} · ${dIt(String(o.created_at).slice(0,10))}${o.tracking?' · '+esc(o.corriere||'')+' '+esc(o.tracking):''}</span></span><span class="r"><span class="st ${esc(o.stato)}">${esc(stL(o.stato))}</span>${o.paese||o.stripe_session?(o.pagato?' <span class="st pag">Pagato</span>':(o.stato==='annullato'?'':' <span class="st nopag">In attesa di pagamento</span>')):''}${o.totale?`<b style="display:block;margin-top:4px">${eur(o.totale,1)}</b>`:''}</span></button>`).join('')+'</div>';
 }
 function nextNum(){const y=new Date().getFullYear(),n=[...ORD.values()].map(o=>+(String(o.numero||'').match(new RegExp('^BL-'+y+'-(\\d+)$'))||[])[1]||0);return `BL-${y}-${String(Math.max(0,...n)+1).padStart(4,'0')}`}
 function ordForm(id){
   if(ordErr)return alert(ordErr);
   const o=ORD.get(id)||{numero:'',stato:'ricevuto'};
-  const ship=[o.telefono&&'Tel. '+o.telefono,o.indirizzo,[o.cap,o.citta,o.provincia&&'('+o.provincia+')'].filter(Boolean).join(' ')].filter(Boolean);
+  const ship=[o.telefono&&'Tel. '+o.telefono,o.indirizzo,[o.cap,o.citta,o.provincia&&'('+o.provincia+')'].filter(Boolean).join(' ')].filter(Boolean);if(o.paese)ship.push('Paese: '+o.paese+(o.spedizione?' · spedizione '+o.spedizione+' €':' · spedizione gratuita'));if(o.avviso)ship.push('⚠ '+o.avviso);if(o.paese||o.stripe_session)ship.push(o.pagato?'✓ Pagato con Stripe'+(o.pagato_il?' il '+new Date(o.pagato_il).toLocaleString('it-IT'):''):'Non ancora pagato');
   open(`<h3>${id?'Modifica ordine':'Nuovo ordine'}</h3>${ship.length?`<div class="card" style="margin:0 0 14px;padding:12px 14px"><b style="font-size:14px">Spedire a</b><p class="note" style="color:var(--ink);padding:4px 0 0">${esc(o.cliente||'')}<br>${ship.map(esc).join('<br>')}</p>${o.note_cliente?`<p class="note">Nota del cliente: ${esc(o.note_cliente)}</p>`:''}</div>`:''}<div class="fg">
   ${F('o_email','Email del cliente *',o.email,'email',' class="full"')}
   ${F('o_cliente','Nome del cliente',o.cliente)}<label>Numero ordine<input id="o_numero" value="${esc(o.numero||'')}" placeholder="Automatico"></label>
@@ -1241,7 +1266,7 @@ function demo(){
 /* ---------- navigazione e eventi ---------- */
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
-  if(a==='close')close();else if(a==='add')itemForm();else if(a==='view')viewItem(id);else if(a==='edit')itemForm(id);else if(a==='sell')sellForm(id);else if(a==='exp')expForm(id);else if(a==='fix')fixForm(id);else if(a==='taxset')taxForm();else if(a==='ord')ordForm(id);else if(a==='delOrd'){const id2=dlg.dataset.id;confirmBox('Eliminare questo ordine? Il cliente non lo vedrà più.',()=>delOrd(id2))}else if(a==='acct')acctForm();else if(a==='rep')repForm(id);else if(a==='ad')adForm(id);else if(a==='adph')adPhotos();else if(a==='adsall'){adsAll=adsAll===id?'':id;renderPlat()}else if(a==='adoff'){const i=ITEMS.get(id),l={...(i.listed||{})};delete l[$('#vPlat').value];close();put('items',{...i,listed:l})}else if(a==='chmenu'){e.preventDefault();chMenu(!$('#chM').classList.contains('on'))}else if(a==='chx')chMenu(false);else if(a==='chgo'){$('#vPlat').value=id;$('#vQ').value='';renderVen();chMenu(false);location.hash==='#vendite'?scrollTo(0,0):location.hash='vendite'}else if(a==='copy')copyRep(b);else if(a==='relok'){const i=ITEMS.get(id),q=$('#vPlat').value;if(i?.listed?.[q])put('items',{...i,listed:{...i.listed,[q]:{...i.listed[q],date:today()}}})}else if(a==='acc')accForm();else if(a==='vmag'){location.hash='magazzino';setTimeout(()=>{$('#valCard').open=true;scrollTo(0,0)},60)}else if(a==='lab')labForm(id.split(','));else if(a==='labprint')labPrint(id.split(','));else if(a==='labimg')labSave(id.split(',')).catch(()=>err('Salvataggio non riuscito.'));else if(a==='laball'){labAll=!labAll;renderLab()}else if(a==='fil'){const f=$('#fils');f.hidden=!f.hidden;b.setAttribute('aria-expanded',!f.hidden)}else if(a==='insall'){insAll=!insAll;renderDash()}else if(a==='tab'){document.querySelectorAll('.tabs button').forEach(x=>{const y=x===b;x.setAttribute('aria-selected',y);$('#t-'+x.dataset.id).hidden=!y});if(id==='mesi')drawChart()}else if(a==='retouch')retouch();else if(a==='rtx')rtClose();else if(a==='rtt'){RT.tool=+b.dataset.k;rtUi();rtDraw()}else if(a==='rtm'){RT.magic=!RT.magic;rtUi()}else if(a==='rtp'){RT.prev=!RT.prev;rtUi();rtDraw()}else if(a==='rtzp'||a==='rtzm'){const W=$('#rtW');rtZoomAt([W.clientWidth/2,W.clientHeight/2],a==='rtzp'?1.6:1/1.6)}else if(a==='rtzf')rtFit();else if(a==='rtu'){rtRestore(RT.undo.pop());rtUi()}else if(a==='rtok')rtSave();else if(a==='redraft'){DAUTO=true;redraft()}else if(a==='expjson')exportJSON();else if(a==='expcsv')exportCSV();else if(a==='logout'){close();sb.auth.signOut()}else if(a==='demo')demo();
+  if(a==='close')close();else if(a==='add')itemForm();else if(a==='view')viewItem(id);else if(a==='edit')itemForm(id);else if(a==='sell')sellForm(id);else if(a==='exp')expForm(id);else if(a==='fix')fixForm(id);else if(a==='taxset')taxForm();else if(a==='ord')ordForm(id);else if(a==='delOrd'){const id2=dlg.dataset.id;confirmBox('Eliminare questo ordine? Il cliente non lo vedrà più.',()=>delOrd(id2))}else if(a==='acct')acctForm();else if(a==='rep')repForm(id);else if(a==='ad')adForm(id);else if(a==='adph')adPhotos();else if(a==='adsall'){adsAll=adsAll===id?'':id;renderPlat()}else if(a==='adoff'){const i=ITEMS.get(id),l={...(i.listed||{})};delete l[$('#vPlat').value];close();put('items',{...i,listed:l})}else if(a==='chmenu'){e.preventDefault();chMenu(!$('#chM').classList.contains('on'))}else if(a==='chx')chMenu(false);else if(a==='chgo'){$('#vPlat').value=id;$('#vQ').value='';renderVen();chMenu(false);location.hash==='#vendite'?scrollTo(0,0):location.hash='vendite'}else if(a==='copy')copyRep(b);else if(a==='relok'){const i=ITEMS.get(id),q=$('#vPlat').value;if(i?.listed?.[q])put('items',{...i,listed:{...i.listed,[q]:{...i.listed[q],date:today()}}})}else if(a==='acc')accForm();else if(a==='vmag'){location.hash='magazzino';setTimeout(()=>{$('#valCard').open=true;scrollTo(0,0)},60)}else if(a==='lab')labForm(id.split(','));else if(a==='labprint')labPrint(id.split(','));else if(a==='labimg')labSave(id.split(',')).catch(()=>err('Salvataggio non riuscito.'));else if(a==='laball'){labAll=!labAll;renderLab()}else if(a==='fil'){const f=$('#fils');f.hidden=!f.hidden;b.setAttribute('aria-expanded',!f.hidden)}else if(a==='insall'){insAll=!insAll;renderDash()}else if(a==='tab'){document.querySelectorAll('.tabs button').forEach(x=>{const y=x===b;x.setAttribute('aria-selected',y);$('#t-'+x.dataset.id).hidden=!y});if(id==='mesi')drawChart()}else if(a==='retouch')retouch();else if(a==='bqr')bqRead();else if(a==='bqd')bqDel(b.dataset.id);else if(a==='rtx')rtClose();else if(a==='rtt'){RT.tool=+b.dataset.k;rtUi();rtDraw()}else if(a==='rtm'){RT.magic=!RT.magic;rtUi()}else if(a==='rtp'){RT.prev=!RT.prev;rtUi();rtDraw()}else if(a==='rtzp'||a==='rtzm'){const W=$('#rtW');rtZoomAt([W.clientWidth/2,W.clientHeight/2],a==='rtzp'?1.6:1/1.6)}else if(a==='rtzf')rtFit();else if(a==='rtu'){rtRestore(RT.undo.pop());rtUi()}else if(a==='rtok')rtSave();else if(a==='redraft'){DAUTO=true;redraft()}else if(a==='expjson')exportJSON();else if(a==='expcsv')exportCSV();else if(a==='logout'){close();sb.auth.signOut()}else if(a==='demo')demo();
   else if(a==='rmph'){PH.splice(+b.dataset.k,1);drawPh()}
   else if(a==='uncut'){PH[0]=origOf(PH[0]);drawPh()}
   else if(a==='docut'){cutCover()}
@@ -1258,7 +1283,7 @@ $('#per').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 ['#fPlat','#fCat'].forEach(s=>$(s).onchange=renderDash);
 $('#fYear').onchange=()=>{YEAR=+$('#fYear').value;PER='year';[...$('#per').children].forEach(x=>x.classList.toggle('on',x.dataset.p==='year'));renderDash()};
 ['#mQ','#mCat','#mSort'].forEach(s=>$(s).oninput=renderMag);
-['#vQ','#vPlat'].forEach(s=>$(s).oninput=renderVen);['#oQ','#oSt'].forEach(s=>$(s).oninput=renderOrd);
+['#vQ','#vPlat'].forEach(s=>$(s).oninput=renderVen);['#oQ','#oSt'].forEach(s=>$(s).oninput=renderOrd);$('#bqF').onchange=renderBq;
 function fillSel(sel,arr){const s=$(sel),cur=s.value,first=s.options[0].outerHTML;s.innerHTML=first+arr.map(x=>`<option>${esc(x)}</option>`).join('');if(arr.includes(cur))s.value=cur}
 const VIEWS=['panoramica','magazzino','etichette','vendite','ordini','spese'];
 function route(){close();const h=location.hash.slice(1),cur=VIEWS.includes(h)?h:'panoramica';VIEWS.forEach(x=>$('#v-'+x).classList.toggle('on',x===cur));document.querySelectorAll('.tnav a,.bnav a').forEach(a=>{const y=a.getAttribute('href')==='#'+cur;a.classList.toggle('on',y);y?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});if(cur==='panoramica'){drawChart();drawCum()}scrollTo(0,0)}
